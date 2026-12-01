@@ -1,0 +1,443 @@
+---
+title: "PC3 - 1 Práctica Calificada 1"
+author:
+  - "Aquino Fernández, Zaira Stephany"
+  - "Mosquera Julca, Laura Lucia"
+  - "Quispe Pariona, Shery Yuvaly"
+  - "López Guardián, Liang"
+  - "Gonzales Gómez, Gianela Claribeth"
+format:
+  html:
+    toc: true
+    embed-resources: true
+editor: visual
+---
+
+### Instalar (si es necesario)
+
+Este chunk instala solo los paquetes que falten.
+
+```{r}
+#| message: false
+#| warning: false
+paquetes <- c("tidyverse", "rio", "gtsummary", "broom.helpers",
+              "performance", "MASS", "knitr", "brant")
+faltan <- paquetes[!paquetes %in% rownames(installed.packages())]
+if (length(faltan) > 0) install.packages(faltan)
+```
+
+### Cargar paquetes
+
+El paquete `MASS` (función `polr`) se usa con `MASS::` y no se carga entero, porque su función `select()` entra en conflicto con la de `tidyverse`.
+
+```{r}
+#| message: false
+#| warning: false
+library(tidyverse)
+library(rio)
+library(gtsummary)
+library(performance)
+library(knitr)
+
+theme_gtsummary_language(language = "es")
+```
+
+# Parte a. Aplicación del método de regresión
+
+## 1. Elección del método de regresión
+
+El método de regresión depende del tipo de variable desenlace. La base que se analiza tiene tres desenlaces posibles (conocimiento, actitud y práctica frente al cáncer cervical):
+
+| Desenlace | Categorías | Método que corresponde |
+|----|----|----|
+| `actitud` | positiva / negativa (2) | Logística binaria |
+| `practica` | correcta / incorrecta (2) | Logística binaria |
+| **`conocimiento`** | **no conoce / bajo / medio / alto (4, con orden natural)** | **Logística ordinal** |
+| `parejas_sex`, `num_hijos` | Conteos | Poisson |
+
+Se toma como desenlace el **nivel de conocimiento**, porque es el único con más de dos categorías ordenadas. Por eso se aplica la **regresión logística ordinal** (modelo de odds proporcionales).
+
+### 1.1 El modelo
+
+El modelo estima la probabilidad acumulada de pertenecer a una categoría igual o inferior a $j$:
+
+$$\ln\left(\frac{P(Y \le j)}{P(Y > j)}\right) = \theta_j - (\beta_1 X_1 + \beta_2 X_2 + \dots + \beta_k X_k)$$
+
+- Hay un punto de corte $\theta_j$ por cada par de categorías vecinas.
+- Los coeficientes $\beta$ son los mismos para todos los cortes. Este es el **supuesto de odds proporcionales**.
+- $OR = e^{\beta}$ es el odds de tener **un nivel de conocimiento mayor** por cada unidad de $X$, o frente a la categoría de referencia.
+
+## 2. El dataset para este ejercicio
+
+El dataset `conoc_actit_factor_cancer_cervical` contiene datos de 218 mujeres. Las variables que se usan son:
+
+- `conocimiento`: nivel de conocimiento sobre cáncer cervical (desenlace).
+- Sociodemográficas: `edad`, `n_educacion`, `e_marital`, `etnia`, `ocupacion`, `procedencia`, `religion`.
+- Antecedentes y salud sexual: `antec_fam`, `antec_ets`, `met_anticoncep`, `edad_relacion_sexual`, `parejas_sex`, `num_hijos`.
+
+No se incluyen `actitud` ni `practica` como predictoras, porque son otras dimensiones de lo que se mide (como el conocimiento) y no características previas de las mujeres.
+
+Cargando el dataset (debe estar en la misma carpeta que este .qmd):
+
+```{r}
+cervical <- import("conoc_actit_factor_cancer_cervical.csv")
+```
+
+Vistazo al dataset
+
+```{r}
+glimpse(cervical)
+sum(is.na(cervical))
+table(cervical$conocimiento)
+```
+
+**¿Cómo interpretar?**
+
+La base tiene 218 mujeres y no tiene datos faltantes. El desenlace `conocimiento` tiene cuatro categorías, pero "no conoce" tiene solo 6 mujeres. Con tan pocos casos, el modelo no podría estimar bien esa categoría, así que en el siguiente paso se une con "bajo".
+
+### 2.1 Recodificación de las variables
+
+Se definen las categorías de referencia y se agrupan las categorías con muy pocos casos:
+
+- **Conocimiento:** "no conoce" se une con "bajo", y queda un factor ordenado: bajo \< medio \< alto.
+- **Educación:** primaria (5) y secundaria (53) forman "hasta secundaria"; la referencia es esa categoría.
+- **Estado civil:** soltera y viuda forman "sin pareja"; la referencia es casada.
+- **Ocupación:** "sin empleo" (3) se une a "otro"; la referencia es empleada.
+- **Método anticonceptivo:** "no usa" (referencia), "hormonal de corta duración" (píldora y ampollas) y "larga duración" (DIU e implante).
+
+```{r}
+cervical <- cervical |>
+  mutate(
+    conocimiento = if_else(conocimiento == "no conoce", "bajo", conocimiento),
+    conocimiento = factor(conocimiento, levels = c("bajo", "medio", "alto"),
+                          ordered = TRUE),
+    educ = factor(if_else(n_educacion == "superior", "superior", "hasta_secundaria"),
+                  levels = c("hasta_secundaria", "superior")),
+    estado_civil = factor(if_else(e_marital %in% c("soltera", "viuda"),
+                                  "sin_pareja", e_marital),
+                          levels = c("casada", "conviviente", "sin_pareja")),
+    etnia = factor(etnia, levels = c("mestizo", "blanco", "otro")),
+    ocupacion_g = factor(case_when(ocupacion == "empleada" ~ "empleada",
+                                   ocupacion == "ama de casa" ~ "ama_de_casa",
+                                   ocupacion == "estudiante" ~ "estudiante",
+                                   TRUE ~ "otro"),
+                         levels = c("empleada", "ama_de_casa", "estudiante", "otro")),
+    procedencia = factor(procedencia, levels = c("rural", "urbano")),
+    religion_g = factor(if_else(religion == "catolico", "catolica", "otra"),
+                        levels = c("catolica", "otra")),
+    antec_fam = factor(antec_fam, levels = c("no", "si")),
+    antec_ets = factor(antec_ets, levels = c("no", "si")),
+    anticoncepcion = factor(case_when(
+      met_anticoncep == "no uso" ~ "no_usa",
+      met_anticoncep %in% c("aco", "ampolla de 3 meses", "ampolla mes") ~ "hormonal_corta",
+      TRUE ~ "larga_duracion"),
+      levels = c("no_usa", "hormonal_corta", "larga_duracion"))
+  )
+
+table(cervical$conocimiento)
+prop.table(table(cervical$conocimiento))
+```
+
+**¿Cómo interpretar?**
+
+Del total, 66 mujeres (30,3 %) tienen conocimiento bajo, 67 (30,7 %) medio y 85 (39,0 %) alto. Las tres categorías tienen un tamaño parecido, lo que favorece la estimación del modelo ordinal.
+
+## 3. Aplicación del método de regresión
+
+### 3.1 Análisis descriptivo
+
+Antes de modelar, se compara cada característica entre los tres niveles de conocimiento.
+
+```{r}
+#| warning: false
+tabla_desc <- cervical |>
+  select(conocimiento, edad, educ, estado_civil, etnia, ocupacion_g,
+         procedencia, antec_fam, antec_ets, anticoncepcion,
+         edad_relacion_sexual, parejas_sex, num_hijos) |>
+  tbl_summary(
+    by = conocimiento,
+    type = list(num_hijos ~ "continuous", parejas_sex ~ "continuous"),
+    statistic = list(all_continuous() ~ "{mean} ({sd})",
+                     all_categorical() ~ "{n} ({p}%)"),
+    digits = all_continuous() ~ 1
+  ) |>
+  add_overall() |>
+  add_p(test = list(all_categorical() ~ "chisq.test")) |>
+  bold_labels()
+
+tabla_desc
+```
+
+**¿Cómo interpretar?**
+
+El nivel de conocimiento se asocia con la mayoría de las características. Entre las mujeres con educación superior, el 48,1 % tiene conocimiento alto, frente a 13,8 % de las que llegaron hasta secundaria. Tienen conocimiento alto el 48,9 % de las casadas y el 16,1 % de las sin pareja, y el 45,1 % de quienes no tienen antecedente familiar frente a 14,0 % de quienes sí lo tienen. Ninguna de las 15 mujeres con antecedente de ETS tiene conocimiento alto. La procedencia, la edad, el número de parejas sexuales y el número de hijos no difieren entre niveles de conocimiento (p = 0,89, 0,42, 0,93 y 0,19). Las variables numéricas se comparan con la prueba de Kruskal-Wallis y las categóricas con chi cuadrado; `num_hijos` y `parejas_sex` se declaran como continuas para que ambas se traten igual. La edad de inicio de relaciones sexuales sí aparece con diferencias en esta tabla (p = 0,029), pero no se asocia con el conocimiento en el modelo de regresión simple (p = 0,24), por lo que esa diferencia no se considera concluyente. Estas son diferencias crudas, que no tienen en cuenta que las variables están relacionadas entre sí. El modelo de regresión permite separar el efecto de cada una.
+
+### 3.2 Modelos simples (OR crudos)
+
+Se evalúa cada variable por separado frente al nivel de conocimiento. La función `MASS::polr()` ajusta el modelo ordinal; el argumento `Hess = TRUE` es necesario para obtener los errores estándar.
+
+```{r}
+variables <- c("edad", "educ", "estado_civil", "etnia", "ocupacion_g",
+               "procedencia", "religion_g", "antec_fam", "antec_ets",
+               "anticoncepcion", "edad_relacion_sexual", "parejas_sex",
+               "num_hijos")
+
+modelo_nulo <- MASS::polr(conocimiento ~ 1, data = cervical, Hess = TRUE)
+
+crudos <- map(variables, function(v) {
+  MASS::polr(as.formula(paste("conocimiento ~", v)),
+             data = cervical, Hess = TRUE)
+}) |> set_names(variables)
+
+# Función que extrae OR, IC 95 % y valor p (Wald) de un modelo polr
+tabla_or <- function(m) {
+  s <- coef(summary(m))
+  k <- length(coef(m))
+  tibble(termino = rownames(s)[1:k],
+         OR = exp(s[1:k, "Value"]),
+         IC_inf = exp(s[1:k, "Value"] - 1.96 * s[1:k, "Std. Error"]),
+         IC_sup = exp(s[1:k, "Value"] + 1.96 * s[1:k, "Std. Error"]),
+         p = 2 * pnorm(-abs(s[1:k, "t value"])))
+}
+
+tabla_crudos <- map_dfr(variables, function(v) tabla_or(crudos[[v]]))
+```
+
+Para decidir qué variables pasan al modelo múltiple se usa el valor p global de cada variable (prueba de razón de verosimilitud frente al modelo sin predictores), con el criterio de **p \< 0,20**.
+
+```{r}
+p_global <- map_dfr(variables, function(v) {
+  m <- crudos[[v]]
+  lr <- 2 * (as.numeric(logLik(m)) - as.numeric(logLik(modelo_nulo)))
+  gl <- length(coef(m))
+  tibble(variable = v, gl = gl,
+         p_global = pchisq(lr, gl, lower.tail = FALSE),
+         entra_al_modelo = p_global < 0.20)
+})
+
+p_global
+```
+
+**¿Cómo interpretar?**
+
+La prueba de razón de verosimilitud evalúa a la vez todas las categorías de una variable, por eso se usa para variables con más de dos categorías (como estado civil u ocupación). Cumplen el criterio de p \< 0,20 nueve variables: edad, educación, estado civil, etnia, ocupación, antecedente familiar, número de parejas sexuales, antecedente de ETS y método anticonceptivo. Quedan fuera la procedencia (p = 0,71), la religión (p = 0,91), la edad de inicio de relaciones sexuales (p = 0,23) y el número de hijos (p = 0,48).
+
+### 3.3 Modelo múltiple (OR ajustados)
+
+El modelo múltiple incluye a la vez las variables seleccionadas. Así, el efecto de cada una se estima manteniendo constantes las demás.
+
+```{r}
+formula_final <- conocimiento ~ edad + educ + estado_civil + etnia +
+  ocupacion_g + antec_fam + parejas_sex + antec_ets + anticoncepcion
+
+modelo <- MASS::polr(formula_final, data = cervical, Hess = TRUE)
+summary(modelo)
+
+tabla_ajustada <- tabla_or(modelo)
+```
+
+**¿Cómo interpretar?**
+
+La salida tiene tres partes. En **Coefficients** están los coeficientes en escala logarítmica (*Value*), su error estándar y el estadístico t; al exponenciarlos se obtienen los OR. En **Intercepts** están los puntos de corte entre categorías (bajo\|medio: −1,77; medio\|alto: 0,33), que no se interpretan clínicamente. Al final aparecen la devianza residual (352,6) y el AIC (384,6), que sirven para comparar modelos.
+
+### 3.4 Tabla combinada (crudo y ajustado)
+
+```{r}
+etiquetas <- c(
+  edad = "Edad (por año)",
+  educsuperior = "Educación superior (vs hasta secundaria)",
+  estado_civilconviviente = "Conviviente (vs casada)",
+  estado_civilsin_pareja = "Sin pareja: soltera o viuda (vs casada)",
+  etniablanco = "Etnia blanca (vs mestiza)",
+  etniaotro = "Otra etnia (vs mestiza)",
+  ocupacion_gama_de_casa = "Ama de casa (vs empleada)",
+  ocupacion_gestudiante = "Estudiante (vs empleada)",
+  ocupacion_gotro = "Otra ocupación o sin empleo (vs empleada)",
+  procedenciaurbano = "Procedencia urbana (vs rural)",
+  religion_gotra = "Religión no católica (vs católica)",
+  antec_famsi = "Antecedente familiar de cáncer (sí vs no)",
+  antec_etssi = "Antecedente de ETS (sí vs no)",
+  anticoncepcionhormonal_corta = "Anticonceptivo hormonal de corta duración (vs no usa)",
+  anticoncepcionlarga_duracion = "DIU o implante (vs no usa)",
+  edad_relacion_sexual = "Edad de inicio de relaciones sexuales (por año)",
+  parejas_sex = "Número de parejas sexuales (por pareja)",
+  num_hijos = "Número de hijos (por hijo)"
+)
+
+formatea <- function(tab) {
+  tab |> transmute(
+    termino,
+    OR = sprintf("%.2f", OR),
+    IC = sprintf("%.2f – %.2f", IC_inf, IC_sup),
+    p = scales::pvalue(p, accuracy = 0.001)
+  )
+}
+
+tabla_comb <- left_join(formatea(tabla_crudos), formatea(tabla_ajustada),
+                        by = "termino", suffix = c("_crudo", "_ajust")) |>
+  mutate(Variable = coalesce(unname(etiquetas[termino]), termino), .before = 1) |>
+  select(-termino)
+
+kable(tabla_comb,
+      col.names = c("Variable", "OR crudo", "IC 95 %", "p",
+                    "OR ajustado", "IC 95 %", "p"))
+```
+
+**¿Cómo interpretar?**
+
+Cada fila compara una categoría con su referencia (entre paréntesis). El OR crudo viene del modelo con una sola variable y el OR ajustado, del modelo múltiple. Las celdas con NA en las columnas ajustadas corresponden a las variables que no entraron al modelo múltiple. Un OR \> 1 indica mayor probabilidad de un nivel de conocimiento superior y un OR \< 1, menor. La discusión de cada resultado está en la Parte b (sección 4).
+
+### 3.5 Gráfico de bosque
+
+```{r}
+#| fig-height: 5
+tabla_ajustada |>
+  mutate(Variable = coalesce(unname(etiquetas[termino]), termino)) |>
+  ggplot(aes(x = OR, y = reorder(Variable, OR))) +
+  geom_vline(xintercept = 1, linetype = "dashed") +
+  geom_pointrange(aes(xmin = IC_inf, xmax = IC_sup)) +
+  scale_x_log10() +
+  labs(x = "OR ajustado e IC 95 % (escala logarítmica)", y = NULL)
+```
+
+**¿Cómo interpretar?**
+
+Cada punto es un OR ajustado y la línea es su IC 95 %. La línea punteada marca el OR = 1 (sin asociación). Las categorías cuyo intervalo no cruza esa línea tienen asociación significativa: educación superior, sin pareja, antecedente familiar, antecedente de ETS y DIU o implante. La educación superior queda a la derecha del 1 (mayor conocimiento) y las demás a la izquierda (menor conocimiento). Los intervalos largos, como el de antecedente de ETS o el de otra etnia, indican estimaciones imprecisas, porque hay pocas mujeres en esas categorías.
+
+### 3.6 Evaluación del modelo y supuestos
+
+#### Ajuste global
+
+```{r}
+# Razón de verosimilitud frente al modelo sin predictores
+anova(modelo_nulo, modelo)
+
+# Pseudo-R2 de McFadden y AIC
+1 - as.numeric(logLik(modelo)) / as.numeric(logLik(modelo_nulo))
+AIC(modelo_nulo, modelo)
+```
+
+**¿Cómo interpretar?**
+
+La razón de verosimilitud compara el modelo con predictores frente al modelo sin predictores: χ² = 123,4 con 14 grados de libertad y p \< 0,001. El modelo explica el nivel de conocimiento mucho mejor que uno sin variables. El pseudo-R² de McFadden es 0,26, un ajuste aceptable, y el AIC baja de 479,9 (modelo nulo) a 384,6 (modelo múltiple); un AIC menor indica mejor ajuste.
+
+#### Supuesto de odds proporcionales
+
+Se compara el OR ordinal con los OR de dos regresiones logísticas binarias: "medio o alto frente a bajo" y "alto frente a medio o bajo". Si el supuesto se cumple, los tres deben ser parecidos.
+
+```{r}
+#| warning: false
+cervical <- cervical |>
+  mutate(medio_o_mas = as.integer(as.integer(conocimiento) >= 2),
+         alto = as.integer(as.integer(conocimiento) == 3))
+
+m_medio <- glm(update(formula_final, medio_o_mas ~ .), data = cervical,
+               family = binomial)
+m_alto <- glm(update(formula_final, alto ~ .), data = cervical,
+              family = binomial)
+
+tibble(termino = names(coef(modelo)),
+       OR_ordinal = exp(coef(modelo)),
+       OR_medio_o_alto = exp(coef(m_medio))[-1],
+       OR_alto = exp(coef(m_alto))[-1]) |>
+  mutate(Variable = coalesce(unname(etiquetas[termino]), termino), .before = 1,
+         across(starts_with("OR"), ~ round(.x, 2))) |>
+  select(-termino) |>
+  kable()
+```
+
+**¿Cómo interpretar?**
+
+Para las variables principales los OR de los dos cortes son parecidos al OR ordinal, lo que respalda el supuesto. Por ejemplo, educación superior: 5,50 para "medio o alto" y 4,09 para "alto"; antecedente familiar: 0,19 y 0,29; DIU o implante: 0,17 y 0,25. Las diferencias son mayores en otra etnia (0,18 y 0,83), en las convivientes (0,58 y 1,35) y en el antecedente de ETS (0,14 para "medio o alto" y casi 0 para "alto", porque ninguna de las 15 mujeres alcanza ese nivel; este último valor no es interpretable, ya que no hay casos en esa categoría). Esta comparación es informal y algunas categorías tienen pocas mujeres, por lo que se evalúa de forma formal con la prueba de Brant a continuación.
+
+#### Prueba de Brant
+
+La prueba de Brant contrasta de forma formal el supuesto de odds proporcionales: evalúa, para el modelo completo (*Omnibus*) y para cada variable, si el OR es el mismo en los dos cortes. Un p \< 0,05 indica que el supuesto no se sostiene. Se lee junto con la comparación anterior; en el antecedente de ETS la prueba es poco fiable, porque ninguna mujer con ese antecedente llega a conocimiento alto.
+
+```{r}
+#| warning: false
+invisible(capture.output(
+  brant_res <- tryCatch(brant::brant(modelo),
+                        error = function(e) conditionMessage(e))
+))
+if (is.matrix(brant_res)) kable(round(brant_res, 3)) else brant_res
+```
+
+**¿Cómo interpretar?**
+
+La prueba global (*Omnibus*) no rechaza el supuesto de odds proporcionales (χ² = 14,3; gl = 14; p = 0,428). Variable por variable, solo otra etnia muestra diferencia entre los dos cortes (p = 0,041); en las demás p \> 0,05. Para el antecedente de ETS el resultado (p = 0,987) no es informativo, porque ninguna mujer con ese antecedente alcanza conocimiento alto. Como se hacen 14 pruebas, un p cercano a 0,05 en una sola variable puede deberse al azar. En conjunto, el supuesto se sostiene y el modelo ordinal es adecuado, con cautela en la categoría de otra etnia (15 mujeres).
+
+#### Colinealidad y capacidad de clasificación
+
+```{r}
+# VIF (depende solo de las variables predictoras)
+check_collinearity(lm(update(formula_final, as.numeric(conocimiento) ~ .),
+                      data = cervical))
+
+# Clasificación según la categoría más probable
+tabla_clas <- table(Observado = cervical$conocimiento,
+                    Predicho = predict(modelo))
+tabla_clas
+sum(diag(tabla_clas)) / sum(tabla_clas)
+```
+
+**¿Cómo interpretar?**
+
+Los VIF son bajos: todos son menores de 5 (el mayor es el de ocupación, 4,18, con un VIF ajustado de 1,27 al considerar sus cuatro categorías), así que no hay colinealidad importante entre las variables. En la tabla de clasificación, al asignar a cada mujer la categoría más probable, el modelo acierta en el 66 % de los casos (144 de 218). Clasifica mejor los extremos (bajo y alto) que la categoría media, algo habitual en los modelos ordinales.
+
+# Parte b. Interpretación de los resultados del método de regresión
+
+## 4.1 Cómo se lee un OR en el modelo ordinal
+
+El OR compara el odds de tener un **mayor nivel de conocimiento**. Un OR \> 1 indica más probabilidad de estar en un nivel superior que el grupo de referencia, y un OR \< 1 indica menos probabilidad. Como el modelo asume odds proporcionales, un mismo OR resume el efecto sobre ambos cortes: "medio o alto frente a bajo" y "alto frente a medio o bajo". La asociación es significativa si p \< 0,05 o si el IC 95 % no incluye el 1. En las variables numéricas, el OR corresponde al cambio por cada unidad.
+
+## 4.2 Resultados
+
+| Variable | OR crudo (IC 95 %) | p | OR ajustado (IC 95 %) | p |
+|----|----|----|----|----|
+| Edad (por año) | 1,02 (1,00–1,04) | 0,076 | 0,99 (0,95–1,03) | 0,513 |
+| Educación superior (vs hasta secundaria) | 7,26 (3,87–13,65) | \< 0,001 | 4,93 (2,22–10,94) | \< 0,001 |
+| Conviviente (vs casada) | 0,67 (0,37–1,21) | 0,184 | 0,97 (0,48–1,95) | 0,931 |
+| Sin pareja (vs casada) | 0,22 (0,11–0,41) | \< 0,001 | 0,29 (0,10–0,84) | 0,022 |
+| Etnia blanca (vs mestiza) | 1,64 (0,85–3,18) | 0,142 | 0,86 (0,40–1,82) | 0,689 |
+| Otra etnia (vs mestiza) | 0,16 (0,05–0,52) | 0,002 | 0,30 (0,07–1,20) | 0,089 |
+| Ama de casa (vs empleada) | 0,14 (0,07–0,30) | \< 0,001 | 0,51 (0,18–1,43) | 0,200 |
+| Estudiante (vs empleada) | 0,30 (0,14–0,65) | 0,002 | 0,48 (0,14–1,68) | 0,252 |
+| Otra ocupación (vs empleada) | 0,16 (0,07–0,38) | \< 0,001 | 0,63 (0,20–2,00) | 0,435 |
+| Antecedente familiar (sí vs no) | 0,18 (0,09–0,35) | \< 0,001 | 0,23 (0,10–0,53) | \< 0,001 |
+| N.º de parejas sexuales (por pareja) | 0,89 (0,77–1,03) | 0,112 | 0,96 (0,79–1,18) | 0,708 |
+| Antecedente de ETS (sí vs no) | 0,12 (0,04–0,38) | \< 0,001 | 0,16 (0,04–0,66) | 0,011 |
+| Anticonceptivo hormonal corto (vs no usa) | 4,21 (2,34–7,55) | \< 0,001 | 1,45 (0,65–3,19) | 0,361 |
+| DIU o implante (vs no usa) | 0,34 (0,13–0,87) | 0,024 | 0,19 (0,06–0,61) | 0,005 |
+
+Las variables que no entraron al modelo múltiple tuvieron los siguientes OR crudos: procedencia urbana 1,10 (p = 0,711), religión no católica 0,96 (p = 0,911), edad de inicio de relaciones sexuales 1,07 (p = 0,239) y número de hijos 0,93 (p = 0,481).
+
+**Análisis simple.** Casi todas las variables se asocian con el nivel de conocimiento. La educación superior es la asociación más fuerte (OR 7,26). Se asocian con menor conocimiento: no tener pareja, otra etnia, ser ama de casa, estudiante u otra ocupación frente a empleada, tener antecedente familiar o de ETS y usar DIU o implante. Usar un anticonceptivo hormonal de corta duración se asocia con mayor conocimiento (OR 4,21).
+
+**Análisis múltiple.** Al ajustar por todas las variables, cinco mantienen una asociación independiente:
+
+1.  **Educación superior:** el odds de tener un mayor nivel de conocimiento es 4,9 veces el de quienes llegaron hasta secundaria (OR 4,93; IC 95 % 2,22–10,94; p \< 0,001). Es el factor más fuerte.
+2.  **Estado civil:** las mujeres sin pareja (solteras o viudas) tienen un 71 % menos de odds de un mayor nivel de conocimiento que las casadas (OR 0,29; IC 95 % 0,10–0,84; p = 0,022). Las convivientes no difieren de las casadas.
+3.  **Antecedente familiar:** tener un antecedente familiar se asocia con un 77 % menos de odds de mayor conocimiento (OR 0,23; IC 95 % 0,10–0,53; p \< 0,001).
+4.  **Antecedente de ETS:** se asocia con un 84 % menos de odds (OR 0,16; IC 95 % 0,04–0,66; p = 0,011). Solo hay 15 mujeres con este antecedente, y ninguna tiene conocimiento alto, por lo que el intervalo es amplio.
+5.  **Método anticonceptivo:** frente a quienes no usan, las usuarias de DIU o implante tienen un 81 % menos de odds de mayor conocimiento (OR 0,19; IC 95 % 0,06–0,61; p = 0,005). Son solo 27 mujeres.
+
+Las asociaciones de edad, ocupación, etnia, número de parejas y anticonceptivos hormonales de corta duración dejan de ser significativas al ajustar:
+
+- **Ocupación:** pasa de OR 0,14 a 0,51 en las amas de casa. Su efecto crudo reflejaba en buena parte el nivel educativo, porque ocupación y educación están relacionadas: entre las mujeres con educación superior, el 71 % es empleada, frente al 28 % de las que llegaron hasta secundaria.
+- **Anticonceptivo hormonal de corta duración:** pasa de OR 4,21 a 1,45 (p = 0,361). Su asociación cruda se explicaba por las demás variables.
+- **Otra etnia:** la asociación se debilita (OR 0,30; p = 0,089), pero el intervalo es amplio y solo hay 15 mujeres en esa categoría. No se puede descartar un efecto.
+
+**Dos resultados que requieren cautela.** Es inesperado que el antecedente familiar de cáncer y el uso de DIU o implante se asocien con *menor* conocimiento. Estas son asociaciones y no relaciones causales; podrían reflejar características no medidas de esta muestra y no deben interpretarse como que esos factores reducen el conocimiento.
+
+## 4.3 Limitaciones
+
+- Hay categorías con muy pocos casos (otra etnia, 15; antecedente de ETS, 15; DIU o implante, 27), lo que genera intervalos amplios y estimaciones inestables.
+- El modelo tiene 14 coeficientes para 218 mujeres. La selección de variables por p \< 0,20 depende de los datos y puede sobreestimar algunas asociaciones.
+- Es un estudio transversal y observacional: los OR indican asociación, no causalidad. No se puede saber qué ocurrió primero, por ejemplo entre el método anticonceptivo y el nivel de conocimiento.
+- Algunas variables podrían confundir y no están medidas (por ejemplo, el acceso a servicios de salud).
+- El supuesto de odds proporcionales se sostiene en el conjunto del modelo (Brant global, p = 0,428). Solo la categoría otra etnia muestra evidencia de incumplimiento (p = 0,041) y para el antecedente de ETS la prueba no es informativa.
+
+## 4.4 Conclusión
+
+En esta muestra de 218 mujeres, el 39,0 % tuvo un nivel de conocimiento alto sobre cáncer cervical. Con regresión logística ordinal, los factores asociados de forma independiente con un **mayor** nivel de conocimiento fueron la **educación superior** (OR 4,93) y estar **casada o conviviente** frente a no tener pareja (OR 0,29 para sin pareja). Se asociaron con un **menor** nivel de conocimiento el **antecedente familiar** (OR 0,23), el **antecedente de ETS** (OR 0,16) y el uso de **DIU o implante** (OR 0,19). La ocupación y el uso de anticonceptivos hormonales de corta duración perdieron significancia al ajustar por las demás variables. El modelo se ajusta bien (McFadden 0,26) y clasifica correctamente al 66 % de las mujeres, aunque el tamaño reducido de algunas categorías obliga a interpretar con cautela los intervalos amplios.

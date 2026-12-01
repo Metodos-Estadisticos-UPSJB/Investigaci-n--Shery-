@@ -1,0 +1,273 @@
+##### ---
+
+**Titulo : "grupo_06_pc_2_2_cancer_cervical"**
+
+**Participantes :**
+
+- **GIANELA CLARIBETH GONZALES GOMEZ**
+
+- **LAURA LUCIA MOSQUERA JULCA**
+
+- **LIANG HO LOPEZ GUARDIAN**
+
+- **SHERY YUVALY QUISPE PARIONA**
+
+- **ZAIRA STEPHANY AQUINO FERNANDEZ**
+
+**Docente : SEGUNDO VICENTE CASTRO LOPEZ**
+
+# INFORME DE ANÁLISIS ESTADÍSTICO: CÁNCER CERVICAL
+
+## **a. CHI CUADRADO: PRUEBA DE BONDAD DE AJUSTE**
+
+### 1. Planteamiento del Problema
+
+En un estudio sobre prevención de cáncer cervical realizado en **218 pacientes**, se evaluó el nivel de **`conocimiento`** sobre la enfermedad y sus métodos de tamizaje (Papanicolaou/VPH). La variable se categorizó en cuatro niveles: **`alto`**, **`medio`**, **`bajo`** y **`no conoce`**.
+
+Se desea determinar si la distribución observada del nivel de conocimiento en las participantes se ajusta a una distribución teórica equiprobable (**25% para cada categoría**).
+
+```{r}
+library(here)
+library(rio)
+library(dplyr)
+```
+
+```{r}
+datos_cervical_0 <- import(here("data", "conoc_actit_factor_cancer_cervical.csv"))
+```
+
+### 2. Formulación de Hipótesis
+
+- $H_0$ (Hipótesis Nula): La distribución observada del nivel de conocimiento sobre cáncer cervical se ajusta a las proporciones teóricas esperadas ($25\%$ alto, $25\%$ medio, $25\%$ bajo, $25\%$ no conoce).
+
+- $H_1$ (Hipótesis Alternativa): La distribución observada del nivel de conocimiento sobre cáncer cervical **no se ajusta** a las proporciones teóricas esperadas.
+
+```{r}
+datos_cervical <- datos_cervical_0 %>%
+  mutate_if(is.character, as.factor)
+```
+
+### **3) Frecuencias Observadas (**$O$) y Proporciones Esperadas ($P$)
+
+Para realizar la prueba de Chi-Cuadrado de Bondad de Ajuste, primero extraemos el conteo real de participantes en cada categoría de la variable `conocimiento` (Frecuencias Observadas).
+
+Luego, establecemos el vector de proporciones teóricas esperadas ($P$) bajo la hipótesis nula, considerando una distribución equiprobable del **25% (**$0.25$) para cada una de las 4 categorías (`alto`, `medio`, `bajo`, `no conoce`).
+
+```{r}
+tabla_conocimiento <- table(datos_cervical$conocimiento)
+
+observados <- c(
+  alto      = tabla_conocimiento["alto"],
+  medio     = tabla_conocimiento["medio"],
+  bajo      = tabla_conocimiento["bajo"],
+  no_conoce = tabla_conocimiento["no conoce"]
+)
+
+proporciones <- c(0.25, 0.25, 0.25, 0.25)
+
+observados
+```
+
+#### **PASO 4. Ejecución de la Prueba de Chi-Cuadrado de Bondad de Ajuste**
+
+Calculamos el estadístico $\chi^2$ y las frecuencias esperadas $E = N \times P_i = 218 \times 0.25 = 54.5$
+
+```{r}
+resultado_gof <- chisq.test(x = observados, p = proporciones)
+resultado_gof
+```
+
+. **PASO 5. Extracción de Frecuencias Esperadas (**$E$) y Resumen Tabular
+
+Verificamos las frecuencias esperadas que generó la función `chisq.test()`
+
+```{r}
+resultado_gof$expected
+```
+
+#### **PASO 6. Regla de Decisión y Conclusión**
+
+Evaluamos el nivel de significancia:
+
+- **Grados de libertad:** $gl = k - 1 = 4 - 1 = 3$
+
+- $p$-valor obtenido: $9.74 \times 10^{-14}$ ($p < 0.001$)
+
+> **Conclusión:** Como el $p$-valor de $0.0000000000001$ es menor que $\alpha = 0.05$, **se rechaza la hipótesis nula (**$H_0$). Existe evidencia estadística altamente significativa para concluir que la distribución del nivel de conocimiento sobre cáncer cervical difiere de una distribución uniforme en las pacientes evaluadas.
+
+#### **PASO 6. Regla de Decisión y Conclusión**
+
+Evaluamos el nivel de significancia:
+
+- **Grados de libertad:** $gl = k - 1 = 4 - 1 = 3$
+
+- $p$-valor obtenido: $9.74 \times 10^{-14}$ ($p < 0.001$)
+
+> **Conclusión:** Como el $p$-valor de $0.0000000000001$ es menor que $\alpha = 0.05$, **se rechaza la hipótesis nula (**$H_0$). Existe evidencia estadística altamente significativa para concluir que la distribución del nivel de conocimiento sobre cáncer cervical difiere de una distribución uniforme en las pacientes evaluadas.
+
+## 
+
+## **b. CÓDIGO EN R Y APLICACIÓN DE LOS MÉTODOS DE REGRESIÓN**
+
+### **PASO 1. Regresión Logística Binaria: Preparación de la Variable Dependiente y Ajuste del Modelo**
+
+#### **Explicación:**
+
+Creamos la variable dicotómica `practica_bin` ($1$ = Práctica preventiva correcta, $0$ = Práctica incorrecta) y ajustamos el modelo con la función `glm()` especificando `family = binomial`.
+
+```{r}
+datos_cervical <- datos_cervical %>%
+  mutate(practica_bin = ifelse(practica == "correcta", 1, 0))
+
+
+modelo_logit <- glm(
+  practica_bin ~ relevel(as.factor(conocimiento), ref = "alto") + edad + parejas_sex,
+  data = datos_cervical,
+  family = binomial
+)
+
+resumen_logit_espanol <- data.frame(
+  Variable = c("Intercepto", "Conocimiento Bajo", "Conocimiento Medio", "Conocimiento No Conoce", "Edad", "Parejas Sexuales"),
+  Beta = round(coef(modelo_logit), 4),
+  Error_Estandar = round(summary(modelo_logit)$coefficients[, 2], 4),
+  Estadistico_Z = round(summary(modelo_logit)$coefficients[, 3], 4),
+  p_valor = round(summary(modelo_logit)$coefficients[, 4], 4)
+)
+
+kable(resumen_logit_espanol, col.names = c("Variable / Factor", "Coeficiente (Beta)", "Error Estándar", "Estadístico Z", "p-valor"), caption = "Coeficientes de Regresión Logística en Español")
+```
+
+### **PASO 2. Transformación e Interpretación de Odds Ratios (**$OR = e^{\beta}$)
+
+#### **Teoría:**
+
+Los coeficientes $\beta$ se exponencian ($e^{\beta}$) para obtener los **Odds Ratios (**$OR$):
+
+- $OR > 1$: Incrementa la probabilidad del evento (factor facilitador).
+
+- $OR < 1$: Disminuye la probabilidad del evento (barrera).
+
+- $p\text{-valor} < 0.05$: Indica significancia estadística.
+
+```{r}
+intervalos <- confint(modelo_logit)
+
+tabla_or_linda <- data.frame(
+  Variable = c("Intercepto", "Conocimiento Bajo", "Conocimiento Medio", "Conocimiento No Conoce", "Edad", "Parejas Sexuales"),
+  Odds_Ratio = round(exp(coef(modelo_logit)), 4),
+  IC_Inf = round(exp(intervalos[, 1]), 4),
+  IC_Sup = round(exp(intervalos[, 2]), 4),
+  p_valor = round(summary(modelo_logit)$coefficients[, 4], 4)
+)
+
+kable(tabla_or_linda, col.names = c("Variable", "Odds Ratio (OR)", "IC 95% Inf.", "IC 95% Sup.", "p-valor"), caption = "Odds Ratios e Intervalos de Confianza al 95%")
+```
+
+#### **Interpretación Estadística:**
+
+1.  **Conocimiento Bajo (**$OR = 0.2968, p = 0.0021$): Es la única variable estadísticamente significativa. Las pacientes con conocimiento bajo tienen **70.3% menos probabilidad** ($1 - 0.2968 = 0.7032$) de realizar prácticas preventivas correctas en comparación con aquellas con conocimiento alto.
+
+2.  **Edad (**$p = 0.3216$) y Parejas Sexuales ($p = 0.6881$): No influyen de manera significativa en la realización de la práctica preventiva.
+
+    ### **PASO 3. Regresión Lineal Simple (Teoría y Código R)**
+
+    #### **Teoría:**
+
+    Modela la relación funcional entre dos variables cuantitativas continuas ($Y$ = variable respuesta, $X$ = variable explicativa):
+
+    ![](images/clipboard-1097916893.png)
+
+    ```{r}
+    modelo_lineal <- lm(edad_relacion_sexual ~ edad, data = datos_cervical)
+    resumen_lineal <- summary(modelo_lineal)
+
+    tabla_lineal_linda <- data.frame(
+      Parametro = c("Intercepto (Constante)", "Edad de la paciente"),
+      Beta = round(coef(modelo_lineal), 4),
+      Error_Estandar = round(resumen_lineal$coefficients[, 2], 4),
+      p_valor = round(resumen_lineal$coefficients[, 4], 4)
+    )
+
+    kable(tabla_lineal_linda, col.names = c("Parámetro del Modelo", "Coeficiente (Beta)", "Error Estándar", "p-valor"), caption = "Modelo de Regresión Lineal Simple")
+    ```
+
+- **Coeficiente de Determinación (**$R^2$): $0.0548$ ($5.48\%$ de la varianza explicada).
+
+#### **Interpretación:**
+
+Por cada año adicional de edad en la paciente, la edad de inicio de sus relaciones sexuales se incrementa en promedio en $0.065$ años ($p < 0.001$). El modelo explica el $5.48\%$ de la variabilidad total de la edad de inicio sexual.
+
+## **c. DOCUMENTACIÓN DE LA APLICACIÓN DE PRUEBAS DE BONDAD DE AJUSTE Y DE AL MENOS 1 MÉTODO DE REGRESIÓN**
+
+## **PASO 1. Carga de Librerías y Preparación de Datos**
+
+Cargamos los paquetes requeridos e importamos la base de datos de Cáncer Cervical (`conoc_actit_factor_cancer_cervical.csv`, $N = 218$ pacientes)
+
+```{r}
+library(here)
+library(rio)
+library(dplyr)
+library(knitr)
+
+datos <- import(here("data", "conoc_actit_factor_cancer_cervical.csv")) %>%
+  mutate(practica_bin = ifelse(practica == "correcta", 1, 0))
+```
+
+### **PASO 2. Aplicación 1: Prueba de Bondad de Ajuste (Chi-Cuadrado)**
+
+Evaluamos si el nivel de conocimiento se distribuye por igual ($25\%$ para cada nivel) en las 218 pacientes.
+
+```{r}
+obs <- table(datos$conocimiento)[c("alto", "medio", "bajo", "no conoce")]
+chi_test <- chisq.test(x = obs, p = c(0.25, 0.25, 0.25, 0.25))
+
+
+tabla_chi <- data.frame(
+  Nivel = c("Alto", "Medio", "Bajo", "No conoce", "Total"),
+  Observado = c(85, 67, 60, 6, 218),
+  Esperado = c(54.5, 54.5, 54.5, 54.5, 218)
+)
+
+kable(tabla_chi, col.names = c("Nivel de Conocimiento", "Frecuencia Observada (O)", "Frecuencia Esperada (E)"))
+```
+
+- **Resultado:** $\chi^2 = 63.65$, $p < 0.001$.
+
+- **Lectura rápida:** Rechazamos la hipótesis de igualdad. El conocimiento no se reparte en partes iguales ($25\%$), la mayoría de mujeres tienen conocimiento **Alto (**$39\%$) y **Medio (**$30.7\%$).
+
+### **PASO 3. Aplicación 2: Regresión Logística Binaria**
+
+Analizamos qué variables influyen en si la paciente realiza una práctica preventiva correcta.
+
+```{r}
+
+modelo_logit <- glm(
+  practica_bin ~ relevel(as.factor(conocimiento), ref = "alto") + edad + parejas_sex,
+  data = datos, 
+  family = binomial
+)
+
+tabla_logit <- data.frame(
+  Variable = c("Intercepto", "Conocimiento Bajo", "Conocimiento Medio", "Conocimiento No Conoce", "Edad", "Parejas Sexuales"),
+  OR = round(exp(coef(modelo_logit)), 3),
+  p_valor = round(summary(modelo_logit)$coefficients[, 4], 3)
+)
+
+kable(tabla_logit, col.names = c("Variable / Factor", "Odds Ratio (OR)", "p-valor"))
+```
+
+**Resultado clave:**
+
+- **Conocimiento Bajo:** $OR = 0.297$, $p = 0.002$.
+
+- **Edad y Parejas Sexuales:** $p > 0.05$ (no significativos).**Resultado clave:**
+
+  - **Conocimiento Bajo:** $OR = 0.297$, $p = 0.002$.
+
+  - **Edad y Parejas Sexuales:** $p > 0.05$ (no significativos).
+
+### **PASO 4. Discusión e Interpretación Final**
+
+1.  **Sobre el Conocimiento (Chi-Cuadrado):** La información no está repartida de forma pareja en la comunidad, concentrándose mayormente en niveles medio y alto.
+
+2.  **Sobre la Práctica Preventiva (Regresión Logística):** Tener un **conocimiento bajo** es la principal barrera, reduciendo en un $70.3\%$ la probabilidad de realizar una práctica preventiva correcta ($OR = 0.297, p = 0.002$) frente a tener un conocimiento alto. Factores como la edad o el número de parejas no cambian significativamente este comportamiento.

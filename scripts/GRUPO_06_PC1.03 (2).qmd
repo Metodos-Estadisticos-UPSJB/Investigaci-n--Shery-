@@ -1,0 +1,266 @@
+---
+title: "grupo 6 pc-1-3"
+---
+PARTICIPANTES :
+1 ) Aquino Fernández, Zaira Stephany
+2)Mosquera Julca, Laura Lucia
+3)Quispe Pariona, Shery Yuvaly
+4)López Guardián, Liang
+5)Gonzales Gómez Gianela Claribeth
+---
+
+```{r}
+install.packages("finalfit")
+install.packages("flextable")
+install.packages("gtsummary")
+```
+
+```{r}
+library(tidyverse)
+library(here)
+library(rio)
+library(gtsummary)
+library(finalfit)
+library(flextable)
+data_cancer_cervical = import(here("data", "conoc_actit_factor_cancer_cervical.csv"))
+```
+
+# PUNTO 2. El “paso 0” del análisis descriptivo
+
+Antes de iniciar el análisis descriptivo, es importante inspeccionar la base de datos para conocer las variables, el número de observaciones y los tipos de datos presentes.
+
+La función `str()` permite visualizar de manera general la estructura del conjunto de datos.
+
+```{r}
+str(data_cancer_cervical)
+```
+
+# PUNTO 3. Resumen de variables categóricas
+
+Las variables categóricas se pueden resumir mediante **frecuencias absolutas y relativas**, permitiendo conocer cuántos pacientes pertenecen a cada categoría y qué proporción representan. La función `table()` calcula las frecuencias de cada categoría y el argumento `useNA = "ifany"` permite mostrar también los valores perdidos.
+
+En nuestra base de cirrosis podemos utilizar, por ejemplo, la variable **Conocimiento**:
+
+```{r}
+table(data_cancer_cervical$conocimiento, useNA = "ifany")
+```
+
+Para obtener las **frecuencias relativas o proporciones**, utilizamos `prop.table()` junto con `table()`:
+
+```{r}
+prop.table(table(data_cancer_cervical$conocimiento, useNA = "ifany"))
+```
+
+También podemos realizar el conteo mediante la función `count()` de `tidyverse`:
+
+```{r}
+data_cancer_cervical |> 
+  count(conocimiento, sort = TRUE)
+```
+
+**PUNTO 4. Resumen de variables continuas** Las variables numéricas continuas pueden resumirse mediante medidas de tendencia central y dispersión. En este punto se utilizan la media, desviación estándar, mediana, rango intercuartílico, mínimo y máximo.
+
+**4.1 Media** La función `mean()` calcula el promedio de una variable numérica. `na.rm = TRUE` excluye los valores perdidos del cálculo. Para nuestra base de datos sobre cáncer cervical, utilizaremos la variable **Edad** (o la variable numérica continua de tu interés):
+
+```{r}
+mean(data_cancer_cervical$edad, na.rm = TRUE)
+```
+
+## 4.2 Desviación estándar
+
+La función `sd()` permite conocer la **dispersión de los valores respecto a la media**.
+
+```{r}
+sd(data_cancer_cervical$edad, na.rm = TRUE)
+```
+
+## 4.3 Otras medidas de resumen
+
+La función `median()` calcula la mediana, `IQR()` el rango intercuartílico y `min()` y `max()` los valores mínimo y máximo.
+
+```{r}
+
+median(data_cancer_cervical$edad, na.rm = TRUE)
+min(data_cancer_cervical$edad, na.rm = TRUE)
+max(data_cancer_cervical$edad, na.rm = TRUE)
+IQR(data_cancer_cervical$edad, na.rm = TRUE)
+```
+
+# **PUNTO 4.4. ¿Mediana o media? ¿Desviación estándar o rango intercuartílico?**
+
+La elección de las medidas de resumen depende de la distribución de los datos. Cuando una variable presenta una distribución aproximadamente normal, se recomienda describirla mediante **media** y **desviación estándar**; cuando presenta una distribución asimétrica (o con presencia de valores atípicos), es más apropiado utilizar **mediana** y **rango intercuartílico**.
+
+Para observar la distribución de la variable **edad** (o la variable numérica continua de tu estudio), utilizamos un histograma mediante la función `hist()`:
+
+```{r}
+hist(data_cancer_cervical$edad,
+     main = "Distribución de la Edad",
+     xlab = "Edad",
+     ylab = "Frecuencia",
+     col = "steelblue",
+     border = "white")
+```
+
+Luego podemos comparar la **media y la mediana**:
+
+```{r}
+mean(data_cancer_cervical$edad, na.rm = TRUE)
+
+median(data_cancer_cervical$edad, na.rm = TRUE)
+```
+
+**PUNTO 5. La función summary()**
+
+La función `summary()` permite obtener varias medidas estadísticas de una variable numérica al mismo tiempo, como el valor mínimo, primer cuartil, mediana, media, tercer cuartil y valor máximo.
+
+Para nuestra base de cáncer cervical utilizaremos nuevamente la variable **edad** (o la variable continua de tu estudio):
+
+```{r}
+summary(data_cancer_cervical$edad)
+```
+
+**PUNTO 6. Resumen por otra variable**
+
+La función `group_by()` permite agrupar las observaciones según una variable, mientras que `summarise()` permite calcular medidas estadísticas para cada grupo. Esto permite comparar las características de diferentes grupos de participantes.
+
+En nuestra base de datos de cáncer cervical, podemos agrupar a los participantes según la variable **conocimiento** (o la variable categórica de tu interés) y calcular el número de personas y su porcentaje:
+
+```{r}
+data_cancer_cervical |> 
+  group_by(conocimiento) |> 
+  summarise(
+    n = n(),
+    porcentaje = (n() / nrow(data_cancer_cervical)) * 100
+  )
+```
+
+calculamos por ejemplo el **promedio de edad según el nivel de conocimiento**
+
+```{r}
+data_cancer_cervical |> 
+  group_by(conocimiento) |> 
+  summarise(
+    promedio_edad = mean(edad, na.rm = TRUE)
+  )
+```
+
+**PUNTO 7. Una pausa para hablar sobre select()**
+
+La función `select()` del paquete `tidyverse` permite seleccionar variables o columnas específicas de una base de datos, facilitando trabajar únicamente con las variables que necesitamos para el análisis.
+
+En nuestra base de datos sobre cáncer cervical, podemos seleccionar las variables más importantes para el estudio, como por ejemplo **edad**, **conocimiento**, **actitud** y **factores de riesgo**:
+
+```{r}
+data_cancer_cervical |> 
+  select(edad, conocimiento, actitud, practica, antec_ets)
+```
+
+**PUNTO 8. La “Tabla 1” con el paquete gtsummary**
+
+La función `tbl_summary()` del paquete `gtsummary` permite crear una tabla descriptiva de las principales características de los participantes, resumiendo automáticamente las variables categóricas (frecuencias y porcentajes) y numéricas (mediana y rango intercuartílico por defecto).
+
+Para nuestra base de cáncer cervical, seleccionamos las variables clave socio-demográficas, de comportamiento sexual y las de conocimiento/actitud:
+
+```{r}
+data_cancer_cervical |> 
+  select(edad, e_marital, n_educacion, parejas_sex, antec_ets, conocimiento, actitud, practica) |> 
+  tbl_summary()
+```
+
+También podemos construir la tabla comparando a los pacientes según su nivel de **conocimiento** (o su actitud), utilizando el argumento `by = conocimiento`:
+
+```{r}
+data_cancer_cervical |> 
+  select(edad, e_marital, n_educacion, parejas_sex, antec_ets, actitud, practica, conocimiento) |> 
+  tbl_summary(
+    by = conocimiento
+  )
+```
+
+**PUNTO 9. Configuración de idioma y estilo de la tabla**
+
+Para mejorar la presentación de la Tabla 1 y adaptarla a los estándares de publicación científica, el paquete `gtsummary` permite configurar el idioma de los textos automáticos (como porcentajes, desviaciones estándar y valores p) y aplicar formatos estéticos prediseñados de revistas médicas.
+
+En nuestro proyecto sobre cáncer cervical, aplicamos el idioma **español** y el formato de la revista **JAMA** (*Journal of the American Medical Association*):
+
+```{r}
+data_cancer_cervical |> 
+  select(edad, e_marital, n_educacion, parejas_sex, antec_ets, actitud, practica, conocimiento) |> 
+  tbl_summary(
+    by = conocimiento,
+    label = list(
+      edad ~ "Edad (años)",
+      e_marital ~ "Estado civil",
+      n_educacion ~ "Nivel educativo",
+      parejas_sex ~ "Número de parejas sexuales",
+      antec_ets ~ "Antecedentes de ETS",
+      actitud ~ "Actitud",
+      practica ~ "Práctica"
+    )
+  ) |> 
+  add_p(
+    test = list(
+      e_marital ~ "fisher.test"
+    ),
+    test.args = list(
+      e_marital ~ list(workspace = 2e7, simulate.p.value = TRUE) # Aumenta espacio y simula p-valor si es complejo
+    )
+  ) |> 
+  bold_labels()
+```
+
+**PUNTO 10. Etiquetado de las variables**
+
+Antes de generar la tabla final, podemos colocar nombres más claros a las variables. En la guía del profesor se utiliza la función `ff_label()` del paquete `finalfit` para asignar estas etiquetas directamente en el conjunto de datos.
+
+Adaptado a nuestra base de datos sobre cáncer cervical:
+
+```{r}
+library(finalfit)
+
+data_cancer_cervical_0 <- data_cancer_cervical |> 
+  mutate(
+    edad = ff_label(edad, "Edad (años)"),
+    e_marital = ff_label(e_marital, "Estado civil"),
+    n_educacion = ff_label(n_educacion, "Nivel educativo"),
+    parejas_sex = ff_label(parejas_sex, "N° de parejas sexuales"),
+    antec_ets = ff_label(antec_ets, "Antecedentes de ETS"),
+    conocimiento = ff_label(conocimiento, "Nivel de conocimiento"),
+    actitud = ff_label(actitud, "Actitud"),
+    practica = ff_label(practica, "Práctica")
+  )
+```
+
+**PUNTO 11. Tabla 1 final**
+
+Ahora generamos la Tabla 1 final utilizando la base `data_cancer_cervical_0`, que ya contiene las etiquetas que colocamos anteriormente con `ff_label()`. La función `tbl_summary()` resume las variables seleccionadas y `by = conocimiento` presenta los resultados comparativos entre los diferentes niveles de conocimiento sobre el cáncer cervical.
+
+```{r}
+tabla_1 <- data_cancer_cervical_0 |> 
+  select(edad, e_marital, n_educacion, parejas_sex, antec_ets, actitud, practica, conocimiento) |> 
+  tbl_summary(by = conocimiento) |> 
+  modify_spanning_header(all_stat_cols() ~ "**Nivel de conocimiento**") |> 
+  add_overall() |> 
+  add_p(
+    test = list(all_categorical() ~ "chisq.test"),
+    test.args = list(all_categorical() ~ list(simulate.p.value = TRUE))
+  ) |> 
+  bold_labels()
+
+tabla_1
+```
+
+**PUNTO 11.1. Exportando la tabla**
+
+Finalmente, la Tabla 1 puede exportarse a un documento Word para incorporarla al informe final o artículo científico. La función `as_flex_table()` del paquete `flextable` convierte la tabla de `gtsummary` a un formato editable compatible, mientras que `save_as_docx()` permite guardarla directamente como un archivo con extensión `.docx`
+
+```{r}
+library(flextable)
+
+tabla_1_flex <- as_flex_table(tabla_1)
+
+save_as_docx(
+  tabla_1_flex,
+  path = "tabla_1_cancer_cervical.docx"
+)
+```

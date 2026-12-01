@@ -1,0 +1,164 @@
+---
+title: "GRUPO 06 PC_1_2"
+ALUMNOS:
+1) Mosquera Julca, Laura Lucia
+2) Aquino Fernández, Zaira Stephany
+3) López Guardián, Liang
+4) Gonzales Gómez, Gianela Claribeth
+5) Quispe Pariona, Shery Yuvaly
+
+CURSO: SITEMATIZACIÓN DE MÉTODOS ESTÁDISTICOS 
+Docente: Dr. Castro López, Segundo Vicente 
+---
+
+## PRACTICA CALIFICADA 
+
+# 1 Importando datos en R
+
+Existen dos formas de importar datos en R: mediante clics o con código. La primera opción se explica en la guía práctica, mientras que aquí abordamos el proceso usando código.
+
+Al importar datos en R, es importante conocer la extensión del archivo, su nombre y su ubicación en el sistema. Una forma lidiar con rutas en nuestras computadoras al momento de importar datasets es realizando la importación usando los paquetes `rio` y `here` . El paquete `rio` tiene la función `import()` la cual selecciona automáticamente la mejor opción para importar archivos, independientemente de su extensión. Sin este paquete, tendríamos que elegir manualmente la función adecuada. La función `here()` del paquete `here` lidia con las rutas de la computadora, que suelen ser largar y molestas de escribir. Si los datos se encuentran en una carpeta llamada *data*, dentro del proyecto de trabajo.
+
+Usaremos el paquete `here` y `rio` para ilustrar el proceso de importar datasets en varios formatos. Primero usaremos la función `install.package()` y `library()` para instalar y cargar los paquetes. Recuerda que la instalación se realiza solo una vez.
+
+```{r}
+install.packages("here") 
+install.packages("rio") 
+```
+
+```{r}
+library(here) 
+library(rio)
+```
+
+Para importar el archivo conoc_actit_factor_cancer_cervical.csv que se encuentra en un carpeta *data* de un proyecto, necesitamos el siguiente código.
+
+```{r}
+data_cancer_cervical = import(here("data", "conoc_actit_factor_cancer_cervical.csv"))
+```
+
+## 2. Exportación del dataset
+
+**Definición:** La exportación de datos consiste en guardar una base de datos que se encuentra en el entorno de R como un archivo externo. Esto permite conservar el dataset y utilizarlo posteriormente en otros análisis o programas.
+
+Para realizar la exportación se utiliza la función `export()` del paquete `rio`. Esta función permite guardar una base de datos en diferentes formatos según la extensión indicada. En este caso, el dataset de cancer cervical será exportado en formato `.csv`.
+
+```{r}
+library(rio)
+library(here)
+```
+
+```{r}
+export(data_cancer_cervical,
+       here("data", "conoc_actit_factor_cancer_cervical_exportado.csv"))
+```
+
+### Verificación de la exportación
+
+**Definición:** La verificación de la exportación consiste en comprobar que el archivo generado fue guardado correctamente en la ubicación indicada. Esto permite confirmar que el proceso de exportación se realizó de manera exitosa.
+
+**Función utilizada:** La función `file.exists()` comprueba si un archivo existe en una determinada ruta. Devuelve `TRUE` si el archivo fue encontrado y `FALSE` si no existe.
+
+```{r}
+file.exists(
+  here("data", "conoc_actit_factor_cancer_cervical_exportado.csv")
+)
+```
+
+## 3. Limpieza de nombres de las variables
+
+**Definición:** La limpieza de nombres es un procedimiento que permite estandarizar los nombres de las variables de una base de datos. Su finalidad es facilitar el manejo de los datos en R, utilizando nombres uniformes, fáciles de identificar y evitando problemas producidos por espacios, mayúsculas o caracteres especiales.
+
+### 3.1 Carga del paquete `janitor`
+
+**Función a realizar – `library()`:** La función `library()` permite cargar en la sesión de R un paquete previamente instalado. En este caso se utiliza para cargar el paquete `janitor`, que contiene herramientas destinadas a la limpieza y organización de datos.
+
+```{r}
+install.packages("janitor")
+```
+
+```{r}
+library(janitor)
+```
+
+### 3.2 Limpieza de los nombres con `clean_names()`
+
+**Función a realizar – `clean_names()`:** La función `clean_names()` del paquete `janitor` permite estandarizar automáticamente los nombres de las variables. Convierte los nombres a minúsculas, reemplaza espacios o separaciones por guiones bajos y genera nombres más uniformes para trabajar en R.
+
+crear una **nueva base denominada `data_cancer_limpia`**:
+
+```{r}
+data_cancer_limpia <- data_cancer_cervical |>
+  clean_names()
+```
+
+### 3.3 Verificación de los nombres
+
+**Función a realizar – `names()`:** La función `names()` permite obtener y visualizar los nombres de todas las variables de una base de datos. En este caso se utiliza para comprobar que la limpieza realizada mediante `clean_names()` se aplicó correctamente.
+
+```{r}
+names(data_cancer_limpia)
+```
+
+### 3.4 Interpretación
+
+**Interpretación:** La función `clean_names()` se aplicó correctamente a la base de datos. Se observa que los nombres de las variables fueron estandarizados en letras minúsculas y las variables formadas por más de una palabra quedaron separadas mediante guiones bajos. Esto facilita su identificación y manejo durante el análisis en R.
+
+## 4. Limpieza de categorías
+
+**Definición:** La limpieza de categorías consiste en revisar los valores de las variables cualitativas para identificar diferencias de escritura, espacios, símbolos o formas poco uniformes de representar una misma categoría. El objetivo es que cada categoría tenga una denominación clara y consistente antes de realizar el análisis estadístico.
+
+### 4.1 Revisión de las categorías
+
+**Función a realizar – `unique()`:** La función `unique()` permite identificar y mostrar los valores diferentes que existen dentro de una variable. En este caso, la utilizaremos para revisar las categorías presentes en algunas variables de la base de datos y determinar si necesitan ser estandarizadas.
+
+```{r}
+unique(data_cancer_limpia$met_anticoncep)
+```
+
+#### `4.2 Estandarización de la categoría met_anticoncep`
+
+####  Definición: La estandarización de categorías consiste en modificar la forma en que están escritos determinados valores cualitativos sin cambiar su significado. En este caso, cambiaremos implante_sd por implante subdérmico, conservando la misma información pero presentándola de manera más clara.
+
+**Función a realizar – recode():** La función `recode()` del paquete `dplyr` permite reemplazar valores específicos de una variable por otros valores definidos por el usuario. En este caso, se utilizará para reemplazar únicamente la categoría `implante_sd`.
+
+```{r}
+data_cancer_limpia$met_anticoncep <- dplyr::recode(
+  data_cancer_limpia$met_anticoncep,
+  "implante_sd" = "implante subdérmico"
+)
+```
+
+### 4.3 Verificación de la limpieza
+
+**Función a realizar – `unique()`:** La función `unique()` permite volver a visualizar las categorías diferentes de la variable. En este caso, la utilizamos para comprobar que el reemplazo se realizó correctamente.
+
+```{r}
+unique(data_cancer_limpia$met_anticoncep)
+```
+
+**Interpretación:** La limpieza de la variable `met_anticoncep` se realizó correctamente. La categoría `implante_sd` fue reemplazada por `implante subdérmico`, eliminando la abreviatura y mejorando la presentación de la categoría sin modificar su significado. Las demás categorías se mantuvieron sin cambios.
+
+### 5.1 Transformacion de la variable de conocimiento 
+
+####  Evaluacion**ción del procedimiento:** En la base de cáncer cervical, la variable `conocimiento` representa diferentes niveles de información sobre la enfermedad. Debido a que estas categorías presentan un orden implícito, se transformará en un factor ordenado, estableciendo la secuencia desde "no conoce" hasta "alto".
+
+**Función a realizar – factor():** La función `factor()` permite transformar una variable en una variable categórica. El argumento `levels` establece el orden jerárquico de las categorías y `ordered = TRUE` indica a R que existe un orden ordinal entre ellas.
+
+```{r}
+data_cancer_limpia$conocimiento <- factor(
+  data_cancer_limpia$conocimiento,
+  levels = c("no conoce", "bajo", "medio", "alto"),
+  ordered = TRUE
+)
+```
+
+### 5.2 Verificación de la transformación
+
+**Definición:** La verificación permite comprobar que la variable fue transformada al tipo de dato esperado y que sus categorías mantienen el orden establecido.
+
+**Función a realizar – `str()`:** La función `str()` permite observar la estructura interna de un objeto en R, incluyendo el tipo de variable y sus niveles. En este caso, nos permitirá comprobar si conocmiento quedó convertida en un factor ordenado
+
+```{r}
+str(data_cancer_limpia$conocimiento)
+```

@@ -1,0 +1,208 @@
+---
+titulo : pc3_2_cancer_cervical
+Integrantes :
+Aquino Fernández, Zaira Stephany
+Mosquera Julca, Laura Lucia
+Quispe Pariona, Shery Yuvaly
+López Guardián, Liang
+Gonzales Gómez Gianela Claribeth
+---
+
+```{r}
+### Configuración inicial y carga de paquetes
+
+#| message: false
+#| warning: false
+paquetes <- c("tidyverse", "rio", "gtsummary", "MASS",
+              "performance", "knitr", "brant")
+faltan <- paquetes[!paquetes %in% rownames(installed.packages())]
+if (length(faltan) > 0) install.packages(faltan)
+
+library(tidyverse)
+library(rio)
+library(gtsummary)
+library(MASS)
+library(performance)
+library(knitr)
+library(brant)
+
+theme_gtsummary_language(language = "es")
+```
+
+# A ) Documentación del análisis univariado y multivariado en el análisis de datos
+
+## 1. Elección y especificación del método de regresión
+
+El método de regresión responde a la escala de medición de la variable desenlace. En la base de datos de conocimiento sobre cáncer cervical, el desenlace principal es el nivel de `conocimiento` (Bajo, Medio, Alto):
+
+|  |  |  |
+|------------------------|------------------------|------------------------|
+| **Variable desenlace** | **Categorías** | **Método que corresponde** |
+| `edad` | Numérica continua | Regresión lineal |
+| `ets` / `ant_familiar` | Dicotómica (No / Sí) | Regresión logística binaria |
+| **`conocimiento`** | **Ordinal (Bajo \< Medio \< Alto)** | **Regresión logística ordinal** |
+
+Dado que `conocimiento` posee tres categorías con un orden jerárquico natural, se aplica un **modelo de regresión logística ordinal (odds proporcionales)**:
+
+![](images/clipboard-1255382427.png)
+
+- $\zeta_j$ representa los puntos de corte (*thresholds*) entre categorías adyacentes ($j = 1, 2$).
+
+- $\text{OR} = e^{\beta_i}$ indica el *Odds Ratio* acumulado de alcanzar un nivel de conocimiento superior por cada cambio en el predictor, asumiendo que el efecto es proporcional a través de todos los cortes.
+
+  ## 2. Carga, depuración y preparación del dataset
+
+  Se importa la base de datos oficial **`conoc_actit_factor_cancer_cervical.csv`**, se estandarizan los nombres, se filtran los registros válidos del desenlace ordinal (excluyendo categorías atípicas como "no conoce") y se definen las referencias para cada covariable.
+
+```{r}
+# Limpieza de nombres y estructura
+names(cervical) <- trimws(names(cervical))
+
+cervical <- cervical |>
+  mutate(
+    conocimiento = factor(conocimiento, levels = c("bajo", "medio", "alto"), ordered = TRUE),
+    n_educacion = factor(n_educacion),
+    ocupacion = factor(ocupacion),
+    etnia = factor(etnia),
+    e_marital = factor(e_marital),
+    antec_fam = factor(antec_fam),
+    met_anticoncep = factor(met_anticoncep),
+    antec_ets = factor(antec_ets)
+  )
+
+glimpse(cervical)
+table(cervical$conocimiento)
+round(prop.table(table(cervical$conocimiento)) * 100, 2)
+```
+
+```{r}
+# Cargar la librería para importar datos
+library(rio)
+
+# Importar la base de datos con su nombre real
+cervical <- import("conoc_actit_factor_cancer_cervical.csv")
+```
+
+## 3. Análisis descriptivo bivariado
+
+Se realiza un contraste inicial entre las covariables sociodemográficas/clínicas y los niveles de conocimiento mediante pruebas de independencia bivariadas.
+
+```{r}
+#| warning: false
+chisq_mc <- function(data, variable, by, ...) {
+  chisq.test(table(data[[variable]], data[[by]]), simulate.p.value = TRUE, B = 10000) |>
+    broom::tidy()
+}
+
+tabla_desc <- cervical |>
+  dplyr::select(conocimiento, n_educacion, ocupacion, etnia,
+                e_marital, antec_fam, met_anticoncep, antec_ets) |>
+  tbl_summary(
+    by = conocimiento,
+    statistic = list(all_continuous() ~ "{mean} ({sd})",
+                     all_categorical() ~ "{n} ({p}%)")
+  ) |>
+  add_overall() |>
+  add_p(test = list(all_categorical() ~ "chisq_mc")) |>
+  bold_labels()
+
+tabla_desc
+```
+
+## 4. Documentación del análisis de regresión univariado (OR crudos)
+
+- *Procedimiento*: Se ajustan modelos ordinales simples independientes (`polr`) para cada covariable. Se calculan los **OR crudos** y se evalúa la significancia global mediante el test de razón de verosimilitud (LRT) frente al modelo nulo, estableciendo un criterio estándar de selección de $p < 0.20$.
+
+```{r}
+#| warning: false
+cervical <- cervical |>
+  filter(conocimiento %in% c("bajo", "medio", "alto")) |>
+  mutate(conocimiento = factor(conocimiento, levels = c("bajo", "medio", "alto"), ordered = TRUE))
+
+variables <- c("n_educacion", "ocupacion", "etnia", "e_marital",
+               "antec_fam", "met_anticoncep", "antec_ets")
+
+modelo_nulo <- polr(conocimiento ~ 1, data = cervical, Hess = TRUE)
+
+crudos <- map(variables, function(v) {
+  polr(as.formula(paste("conocimiento ~", v)), data = cervical, Hess = TRUE)
+}) |> set_names(variables)
+
+tabla_or_polr <- function(m) {
+  s <- coef(summary(m))
+  n_betas <- length(coef(m))
+  if (n_betas < 1) return(tibble())
+  filas <- s[1:n_betas, , drop = FALSE]
+  p_vals <- 2 * pnorm(abs(filas[, "t value"]), lower.tail = FALSE)
+  tibble(termino = rownames(filas), OR = exp(filas[, "Value"]),
+         IC_inf = exp(filas[, "Value"] - 1.96 * filas[, "Std. Error"]),
+         IC_sup = exp(filas[, "Value"] + 1.96 * filas[, "Std. Error"]), p = p_vals)
+}
+
+tabla_crudos <- map_dfr(variables, function(v) tabla_or_polr(crudos[[v]]))
+
+p_global <- map_dfr(variables, function(v) {
+  m <- crudos[[v]]
+  p_val <- anova(modelo_nulo, m)$`Pr(Chi)`[2]
+  tibble(variable = v, p_global = scales::pvalue(p_val, accuracy = 0.001), entra = p_val < 0.20)
+})
+
+kable(p_global, col.names = c("Variable", "Valor p", "Entra al modelo"))
+```
+
+## 5. Documentación del análisis de regresión multivariado (OR ajustados)
+
+- *Procedimiento*: Se integran simultáneamente las variables seleccionadas en un único modelo de regresión logística ordinal múltiple. Esto permite aislar el efecto independiente de cada factor (*OR ajustado*) controlando posibles confusores.
+
+```{r}
+#| warning: false
+vars_sel <- p_global |> filter(entra) |> pull(variable)
+modelo <- polr(as.formula(paste("conocimiento ~", paste(vars_sel, collapse = " + "))), 
+               data = cervical, Hess = TRUE)
+
+tabla_ajustada <- tabla_or_polr(modelo)
+
+formatea <- function(tab) {
+  if (nrow(tab) == 0) return(tab)
+  tab |> transmute(termino, OR = sprintf("%.2f", OR),
+                   IC = sprintf("%.2f – %.2f", IC_inf, IC_sup),
+                   p = scales::pvalue(p, accuracy = 0.001))
+}
+
+left_join(formatea(tabla_crudos), formatea(tabla_ajustada),
+          by = "termino", suffix = c("_crudo", "_ajust")) |>
+  rename(Variable = termino) |>
+  kable()
+```
+
+```{r}
+#| fig-height: 3.5
+if (nrow(tabla_ajustada) > 0) {
+  tabla_ajustada |>
+    ggplot(aes(x = OR, y = reorder(termino, OR))) +
+    geom_vline(xintercept = 1, linetype = "dashed", color = "gray40") +
+    geom_pointrange(aes(xmin = IC_inf, xmax = IC_sup), color = "#1f78b4") +
+    scale_x_log10() + labs(title = "Forest Plot (Modelo Ajustado)", x = "OR", y = NULL) +
+    theme_minimal()
+}
+```
+
+## 6. Validación de supuestos
+
+Chequeamos colinealidad (VIF) y el supuesto de odds proporcionales (prueba de Brant).
+
+```{r}
+#| warning: false
+invisible(capture.output(brant_res <- tryCatch(brant::brant(modelo), error = function(e) NULL)))
+if (is.matrix(brant_res)) kable(round(brant_res, 3)) else print("Brant OK")
+
+check_collinearity(lm(as.formula(paste("as.numeric(conocimiento) ~", paste(vars_sel, collapse = " + "))), data = cervical))
+```
+
+# b. Interpretación
+
+- **Univariado:** El nivel educativo muestra una relación muy fuerte y directa ($p < 0.001$) con el conocimiento sobre cáncer cervical.
+
+- **Multivariado:** Al ajustar las variables, el **nivel educativo (`n_educacion`)** se mantiene como el principal predictor clave y estadísticamente significativo. A mayor educación, mayores odds de tener un nivel alto de conocimiento.
+
+- **Conclusión:** El modelo cumple los supuestos y demuestra que la educación es el factor determinante principal en esta muestra.

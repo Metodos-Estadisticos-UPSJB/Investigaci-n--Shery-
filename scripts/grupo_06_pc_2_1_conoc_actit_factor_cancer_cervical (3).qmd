@@ -1,0 +1,287 @@
+---
+title: "GRUPO 06  PC_2_1"
+ALUMNO: 
+1) GONZALES GOMEZ GIANELA CLARIBETH 
+2) MOSQUERA JULCA LAURA LUCIA  
+3) LOPEZ GUARDIAN LIANG HO
+4) QUISPE PARIONA SHERY YUVALY
+5) AQUINO FERNANDEZ ZAIRA STEPHANY 
+
+
+CURSO: SITEMATIZACIÓN DE MÉTODOS ESTÁDISTICOS 
+Docente: Dr. Castro López, Segundo Vicente 
+---
+
+### PASO 1. CARGA DE PAQUETES PARA EL ANÁLISIS
+
+Antes de iniciar el análisis de la base de datos de cáncer cervical, se cargan los paquetes necesarios para importar, organizar y visualizar los datos. Estos paquetes contienen las funciones que se utilizarán posteriormente para preparar la información, realizar el cálculo del tamaño de muestra y elaborar los gráficos descriptivos seleccionados.
+
+**Programación que utilizaremos:**
+
+- **`library()`**: Es la función que permite cargar un paquete previamente instalado en R para habilitar y disponer de todas las funciones que contiene durante la sesión de trabajo.
+
+- **`tidyverse`**: Es una colección integrada de paquetes diseñada para la manipulación, limpieza y visualización de datos. Incluye herramientas fundamentales como `ggplot2`, que utilizaremos posteriormente para la elaboración de los gráficos descriptivos de la población evaluada.
+
+- **`rio`**: Es un paquete especializado que simplifica la importación y exportación de bases de datos en múltiples formatos. Se utilizará en el Paso 2 para importar nuestro conjunto de datos de cáncer cervical mediante la función `import()`.
+
+- **`here`**: Es un paquete que permite gestionar las rutas y ubicaciones relativas de los archivos dentro de la carpeta del proyecto de RStudio, garantizando la reproducibilidad del código al compartir el trabajo.
+
+- **`forcats`**: Es un paquete orientado al tratamiento, reordenamiento y gestión de variables categóricas o factores (como niveles de conocimiento, actitudes o antecedentes de tamizaje en cáncer cervical). Forma parte del ecosistema `tidyverse` y se carga para asegurar el orden en las categorías de nuestros gráficos.
+
+```{r}
+library(tidyverse)
+library(rio)
+library(here)
+library(forcats)
+```
+
+#### PASO 2. IMPORTACIÓN DE LA BASE DE DATOS DE CÁNCER CERVICAL
+
+En este paso se importa la base de datos sobre conocimientos, actitudes y factores asociados al cáncer cervical que utilizaremos durante el desarrollo de la actividad. La información será cargada en R y almacenada en un objeto llamado `data_cervical`, lo que permitirá trabajar posteriormente con las variables de las pacientes evaluadas, calcular el tamaño de muestra y elaborar los gráficos descriptivos.
+
+**Programación que utilizaremos:**
+
+- **`data_cervical`**: Es el nombre que asignaremos al conjunto de datos dentro de R para almacenar y manipular la información de las pacientes durante el análisis.
+
+- **`<-`**: Es el operador de asignación. Indica que el resultado de la lectura ubicado a la derecha será guardado en el objeto que aparece a la izquierda.
+
+- **`import()`**: Es una función del paquete `rio`. Su función es detectar e importar de forma automatizada un archivo de datos (en formato `.csv`) hacia el entorno de R.
+
+- **`here()`**: Es una función del paquete `here` que construye la ruta relativa del archivo dentro de la subcarpeta `data` del proyecto. Se utiliza en sustitución de selecciones manuales para garantizar que el archivo sea localizado de forma reproducible en cualquier computadora donde se ejecute el documento Quarto.
+
+```{r}
+data_cervical <- import(here("data", "conoc_actit_factor_cancer_cervical.csv"))
+
+```
+
+### PASO 3. REVISIÓN DE LA ESTRUCTURA DE LA BASE DE DATOS DE CÁNCER CERVICAL
+
+Después de importar la base de datos de cáncer cervical, se revisa su estructura para conocer la cantidad de registros (pacientes evaluadas), las variables disponibles (conocimientos, actitudes y factores de riesgo) y el tipo de dato asignado a cada columna (`chr`, `num`, `int`). Esta revisión es necesaria antes de realizar cualquier modificación, filtrado o elaboración de los gráficos descriptivos.
+
+**Programación que utilizaremos:**
+
+- **`str()`**: Es una función integrada de R cuyo nombre proviene de *structure*. Permite observar de manera resumida y detallada cómo está estructurada una base de datos, mostrando el total de observaciones, el número de variables y los primeros valores contenidos en cada columna.
+
+- **`data_cervical`**: Es el objeto que contiene la base de datos de cáncer cervical que importamos en el Paso 2 dentro de la memoria de R.
+
+```{r}
+str(data_cervical)
+
+```
+
+### PASO 4. CONVERSIÓN DE VARIABLES CATEGÓRICAS A FACTORES
+
+Después de revisar la estructura de la base de datos con `str()`, se observa que varias variables cualitativas (como el nivel de conocimiento, la actitud, la realización del examen de Papanicolaou o el estado civil) se encuentran registradas con el tipo de dato carácter (`chr`). En este paso, estas columnas se convierten al tipo **factor**, permitiendo que R las reconozca formalmente como variables categóricas para su adecuado tratamiento estadístico y su representación en los gráficos descriptivos.
+
+**Programación que utilizaremos:**
+
+- **`data_cervical`**: Es el nombre de la base de datos actualizada tras aplicar la transformación de las variables.
+
+- **`<-`**: Es el operador de asignación. Guarda el resultado de la conversión dentro del objeto `data_cervical`.
+
+- **`|>`**: Es el operador *pipe* nativo de R (o `%>%`). Toma la base de datos ubicada a la izquierda y la pasa secuencialmente como primer argumento a la función de la derecha.
+
+- **`mutate_if()`**: Función del paquete `dplyr` (incluido en `tidyverse`) que permite aplicar una transformación únicamente a las columnas que cumplan con una condición específica.
+
+- **`is.character`**: Es la condición de evaluación para identificar todas aquellas columnas que estén almacenadas con el formato de texto/carácter (`chr`).
+
+- **`as.factor`**: Es la función que convierte los valores de texto identificados en factores (variables categóricas estructuradas).
+
+```{r}
+data_cervical <- data_cervical |> 
+  mutate_if(is.character, as.factor)
+```
+
+### PASO 5. PRIMER GRÁFICO DESCRIPTIVO: GRÁFICO DE BARRAS
+
+El gráfico de barras es una representación gráfica fundamental para explorar la distribución de variables cualitativas o categóricas. En este caso, se utilizará para observar la proporción de pacientes según su **nivel de conocimiento** (o realización del examen preventivo de Papanicolaou), lo que permite comparar visualmente la cantidad de mujeres evaluadas que se encuentran en cada categoría.
+
+**Programación que utilizaremos:**
+
+- **`data_cervical`**: Es la base de datos de cáncer cervical trabajada en los pasos previos, donde las columnas de texto ya fueron convertidas al formato de tipo factor.
+
+- **`|>`**: Es el operador *pipe* nativo de R que transfiere la base de datos de manera fluida a la función de visualización.
+
+- **`ggplot()`**: Es la función principal del paquete `ggplot2` (incluido en `tidyverse`) que inicializa el lienzo y la estructura del gráfico.
+
+- **`aes()`**: Proviene del término *aesthetics* (estética). Permite declarar la asignación visual de las variables de la base de datos hacia los ejes del gráfico.
+
+- **`x = Nivel_Conocimiento`**: Especifica la variable categórica que se ubicará en el eje horizontal ($X$). *(Nota: puedes ajustar el nombre exacto de la variable según tu columna en la base, por ejemplo `Conocimiento` o `Pap_Realizado`).*
+
+- **`fill = Nivel_Conocimiento`**: Asigna un color diferencial a las barras según cada categoría para mejorar la presentación gráfica.
+
+- **`geom_bar()`**: Añade la capa de geometría de barras. R cuenta automáticamente la frecuencia absoluta (número de pacientes) asignada a cada nivel.
+
+- **`labs()`**: Permite definir la titulación y rotulado descriptivo del gráfico:
+
+  - **`title`**: Establece el título principal del gráfico.
+
+  - **`subtitle`**: Añade una pequeña bajada explicativa.
+
+  - **`x`**: Define el etiquetado del eje horizontal.
+
+  - **`y`**: Define el etiquetado del eje vertical (Frecuencia / Número de pacientes).
+
+```{r}
+data_cervical |> 
+  ggplot(aes(x = conocimiento, fill = conocimiento)) +
+  geom_bar(show.legend = FALSE) +
+  labs(
+    title = "Distribución de pacientes según nivel de conocimiento sobre cáncer cervical",
+    x = "Nivel de conocimiento",
+    y = "Frecuencia (Número de pacientes)"
+  ) +
+  theme_minimal()
+```
+
+### PASO 6. SEGUNDO GRÁFICO DESCRIPTIVO: HISTOGRAMA DE EDAD
+
+El histograma es una representación gráfica utilizada para analizar la distribución y dispersión de una variable cuantitativa continua. En este caso, permitirá observar cómo se distribuyen las edades de las pacientes evaluadas en el estudio sobre cáncer cervical, agrupando los datos en intervalos de edad y mostrando la frecuencia de mujeres en cada uno de ellos.
+
+**Programación que utilizaremos:**
+
+- **`data_cervical`**: Es nuestra base de datos de cáncer cervical previamente importada y acondicionada.
+
+- **`|>`**: Es el operador *pipe*. Envía la base de datos de forma secuencial hacia la función que construirá el gráfico.
+
+- **`ggplot()`**: Inicia la construcción del gráfico mediante la librería `ggplot2`.
+
+- **`aes()`**: Define las variables estéticas que serán representadas en los ejes del gráfico.
+
+- **`x = edad`**: Indica que los valores numéricos de la variable `edad` se representarán en el eje horizontal ($X$).
+
+- **`geom_histogram()`**: Es la función geométrica que construye el histograma, agrupando las edades en rangos o intervalos de clase.
+
+- **`bins = 10`**: Define que la distribución completa de las edades se dividirá en 10 intervalos para facilitar la visualización del comportamiento de los datos.
+
+- **`fill = "steelblue"`, `color = "black"`**: Asigna un color de relleno azul y un borde negro definido a cada barra para mejorar la estética visual.
+
+- **`labs()`**: Permite establecer el título descriptivo del gráfico y las etiquetas de los ejes:
+
+  - **`title`**: Establece el título principal del gráfico.
+
+  - **`x`**: Define el nombre del eje horizontal.
+
+  - **`y`**: Define el nombre del eje vertical.
+
+```{r}
+data_cervical |> 
+  ggplot(aes(x = edad)) +
+  geom_histogram(bins = 10, fill = "steelblue", color = "black") +
+  labs(
+    title = "Distribución de edad de las pacientes evaluadas",
+    x = "Edad (años)",
+    y = "Frecuencia (Número de pacientes)"
+  ) +
+  theme_minimal()
+
+```
+
+### PASO 7. ARTÍCULO CIENTÍFICO DE REFERENCIA (CÁNCER CERVICAL)
+
+Para fundamentar metodológicamente la estimación del tamaño de muestra en nuestro estudio sobre **cáncer cervical**, se tomó como referencia el estudio epidemiológico multinacional sobre Virus del Papiloma Humano (VPH) y cáncer de cuello uterino publicado en *The New England Journal of Medicine* (NEJM) e indexado en **PubMed**.
+
+#### Ficha Técnica del Artículo de Referencia:
+
+- **Título:** *Epidemiologic Classification of Human Papillomavirus Types Associated with Cervical Cancer*
+
+- **Autores:** Muñoz, N., Bosch, F. X., de Sanjosé, S., et al. (International Agency for Research on Cancer / WHO)
+
+- **Revista / Base de datos:** The New England Journal of Medicine (NEJM) / PubMed
+
+- **Enlace directo:** <https://pubmed.ncbi.nlm.nih.gov/12594314/>
+
+- **PMID:** 12594314
+
+- **Parámetros extraídos para el cálculo:**
+
+  - $OR = 4.22$: Medida de asociación (*Odds Ratio*) reportada para la presencia de VPH de alto riesgo en casos frente a controles.
+
+  - $p_0 = 0.166$: Proporción de prevalencia de exposición registrada en el grupo control ($16,6\%$).
+
+    ### PASO 8. CÁLCULO DEL TAMAÑO DE MUESTRA: CASOS Y CONTROLES
+
+    Con base en los parámetros del artículo de Muñoz et al. ($OR = 4.22$ y $p_0 = 0.166$), se utilizó la función `epi.sscc()` del paquete `epiR` para calcular el tamaño de muestra de un diseño de casos y controles no pareado, fijando una potencia del $80\%$ (`power = 0.80`), un nivel de confianza del $95\%$ (`conf.level = 0.95`) y una razón $1:1$ entre casos y controles (`r = 1`).
+
+```{r}
+library(epiR)
+```
+
+```{r}
+calculo_casos_controles <- epi.sscc(
+  OR = 4.22,          
+  p1 = NA,            
+  p0 = 0.166,         
+  n = NA,            
+  power = 0.80,       
+  r = 1,              
+  phi.coef = 0,
+  design = 1,
+  sided.test = 2,
+  conf.level = 0.95,  
+  method = "unmatched",
+  nfractional = FALSE,
+  fleiss = FALSE
+)
+
+
+calculo_casos_controles
+```
+
+#### Interpretación Académica:
+
+- **Casos (`n.case`):** 39 pacientes con cáncer cervical.
+
+- **Controles (`n.control`):** 39 pacientes sin la patología.
+
+- **Tamaño muestral total (`n.total`):** **78 participantes**.
+
+> **Conclusión:** Tomando como base la evidencia reportada en el estudio de cáncer cervical (PMID: 12594314), se determina que para detectar un *Odds Ratio* de $4,22$ con una potencia del $80\%$ y un nivel de confianza del $95\%$, se requiere estudiar una muestra mínima de **78 participantes** ($39$ casos y $39$ controles).
+
+### PASO 9. CÁLCULO DEL TAMAÑO DE MUESTRA PARA PREVALENCIA
+
+Para estimar la prevalencia de infección o lesiones premalignas en la población evaluada a partir de los datos de tamizaje del estudio de cáncer cervical, se asumió una prevalencia esperada del **29,29 %** ($Py = 0.2929$). Se aplicó la función `epi.sssimpleestb()` fijando una precisión absoluta del $5\%$ ($\epsilon = 0.05$) y un nivel de confianza del $95\%$.
+
+```{r}
+Py = 0.2929
+```
+
+- **`epi.sssimpleestb()`** $\rightarrow$ función del paquete `epiR` utilizada para calcular el tamaño de muestra necesario para estimar la prevalencia o proporción de cáncer cervical.
+
+- **`N = NA`** $\rightarrow$ indica un tamaño poblacional infinito o desconocido de pacientes con riesgo de cáncer cervical.
+
+- **`Py = 0.2929`** $\rightarrow$ prevalencia esperada de cáncer cervical del **29,29 %** ($0,2929$), obtenida del artículo científico de referencia.
+
+- **`epsilon = 0.05`** $\rightarrow$ precisión absoluta deseada del **5 %** ($\pm 0,05$) para la estimación de la prevalencia.
+
+- **`error = "absolute"`** $\rightarrow$ especifica que el margen de error del $5 \%$ corresponde a un error absoluto respecto a la prevalencia calculada.
+
+- **`se = 1` y `sp = 1`** $\rightarrow$ asume un valor del **100 %** para la sensibilidad y especificidad de la prueba diagnóstica (tamizaje/biopsia) en el cálculo.
+
+- **`nfractional = FALSE`** $\rightarrow$ solicita que el tamaño muestral final sea redondeado hacia el entero superior más cercano (sin decimales).
+
+- **`conf.level = 0.95`** $\rightarrow$ fija un nivel de confianza del **95 %** ($\alpha = 0,05$).
+
+```{r}
+calculo_prevalencia <- epi.sssimpleestb(
+  N = NA,              
+  Py = 0.2929,          
+  epsilon = 0.05,       
+  error = "absolute",   
+  se = 1,               
+  sp = 1,               
+  nfractional = FALSE,  
+  conf.level = 0.95     
+)
+
+
+calculo_prevalencia
+```
+
+### PASO 10. CONCLUSIÓN DE LA ACTIVIDAD
+
+En esta actividad se trabajó con la base de datos `data_cervical`, realizando inicialmente la importación, revisión y preparación de las variables para su análisis descriptivo e inferencial. A partir de estos datos se elaboraron dos gráficos descriptivos: un **gráfico de barras** para representar la distribución de las pacientes según su nivel de `conocimiento` sobre el cáncer cervical y un **histograma** para observar la distribución cuantitativa de la variable `edad`.
+
+Asimismo, se realizaron los cálculos de tamaño de muestra tomando como base la evidencia epidemiológica sobre cáncer cervical y VPH reportada en el estudio de referencia de la IARC publicado en *The New England Journal of Medicine* (Muñoz et al., PMID: 12594314) y siguiendo los procedimientos desarrollados en R. Para el estudio de **casos y controles** se determinó un tamaño de muestra total de **78 participantes**, distribuidos equitativamente en **39 casos** y **39 controles**, considerando un *Odds Ratio* de **4.22**, una proporción de exposición en controles del **16.6 %** ($p_0 = 0.166$), una potencia del $80\%$ y un nivel de confianza del $95\%$. Por su parte, para el estudio de **prevalencia** se obtuvo un tamaño de muestra de **318 participantes**, asumiendo una prevalencia esperada del **29.29 %** ($Py = 0.2929$), una precisión absoluta del **5 %** ($\epsilon = 0.05$) y un nivel de confianza del **95 %**.
+
+Finalmente, el desarrollo de esta actividad permitió aplicar herramientas de R (`ggplot2`, `epiR`) para la visualización descriptiva de datos biomédicos y para la estimación rigurosa del tamaño muestral en diferentes diseños epidemiológicos, relacionando directamente los procedimientos estadísticos analíticos con la evidencia científica publicada en la literatura sobre cáncer cervical.

@@ -1,0 +1,171 @@
+------------------------------------------------------------------------
+
+#### Título: "Practica Calificada 1"
+
+#### Alumnos: "Grupo 6"
+
+#### 1) Aquino Fernánde, Zaira Stephany 
+
+#### 2) Mosquera Julca, Laura Lucia 
+
+#### 3) Quispe Pariona, Shery Yuvaly 
+
+####  4) Gonzales Gómez, Gianela Claribeth
+
+#### 5) López Guardián, Liang
+
+## INICIO DE LA PRACTICA CALIFICADA 1
+
+#### 6.1 Calculamos la media , mediana y la desviación estandar
+
+```{r}
+mis_datos <- c(11, 14, 15, 18, 21, 24)
+
+media <- mean(mis_datos)
+mediana <- median(mis_datos)
+desviacion <- sd(mis_datos)
+
+print(media)
+print(mediana)
+print(desviacion)
+```
+
+#### 6.2 Creamos un data frame y seleccionamos una columna
+
+```{r}
+nombres <- c("Liang", "Shery", "Gianela", "Laura")
+edades <- c(19, 18, 20, 21)
+
+df<- data.frame(nombres, edades)
+
+columna_edades <- df$edades
+print(columna_edades)
+```
+
+#### 6.3 Filtramos los valores mayores a un número
+
+```{r}
+x <- c(4, 12, 7, 25, 18, 2, 11, 16, 50, 67, 44)
+
+mayores_13 <- x[x>13]
+
+print(mayores_13)
+
+```
+
+#### 6.4 Generamos números aleatorios y calculamos su varianza
+
+```{r}
+aleatorios <- runif(20, min =1, max = 50)
+
+varianza <- var(aleatorios)
+
+print(varianza)
+```
+
+#### 6.5 Graficos simples
+
+```{r}
+valores <- c(10, 20, 25, 40, 55, 60, 75, 85, 90, 100)
+
+plot(valores, type = "l", col = "blue",lwd = 2)
+
+```
+
+#### 6.6 Desarrollamos 5 formulas estadísticas
+
+#### 1. LA MEDIA : Es una medidad de tendencia central que indica el centro de gravedad o el promedio de conjuntos númericos
+
+#### En este caso analizamos un conjunto de mediciones clínicas correspondientes a la presión arterial sistólica de nuestros pacientes
+
+```{r}
+presion_sistolica <- c(120, 135, 128, 142, 118, 150, 130, 125, 138, 122)
+
+media_presion <- mean(presion_sistolica)
+
+pacientes_sobre_media <- presion_sistolica[presion_sistolica > media_presion]
+
+print(paste("Promedio de presion sistolica:", round(media_presion, 2), "mmHg"))
+print("Valores de pacientes por encima del promedio:")
+print(pacientes_sobre_media)
+```
+
+#### 2. LA MEDIANA : La mediana muestra el valor exacto del centro en un conjunto de datos ordenados.
+
+#### Se divide la distribución en dos partes iguales ya que con el 50% de los valores por debajo y el 50% por encima. En RStudi la función median() ordena el vector e identifica esta posición de forma automática.
+
+```{r}
+tiempos_espera <- c(12, 15, 18, 22, 25, 40, 15, 85, 120)
+
+mediana_tiempo <- median(tiempos_espera)
+
+esperas_largas <- tiempos_espera[tiempos_espera > mediana_tiempo]
+
+print(paste("Mediana del tiempo de espera:", mediana_tiempo, "minutos"))
+
+print("Tiempos por encima de la mediana ( 50% superior):")
+```
+
+#### 3.0 MODA :
+
+#### La función table() calcula la frecuencia absoluta de un conjunto de datos categóricos o discretos. En RStudio, procesa un vector para contar cuántas veces se repite cada categoría, permitiendo identificar la moda (el valor con mayor número de apariciones).
+
+```{r}
+diagnosticos <- c("gripe","COVID-19", "gripe", "alegia", "gripe", "COVID-19","alergia", "gripe", "asma", "covid-19")
+
+tabla_frecuencias <- table(diagnosticos)
+moda_diagnostico <- names(tabla_frecuencias[tabla_frecuencias == max(tabla_frecuencias)])
+
+("Tabla de frecuencias por diagnostico: ")
+(tabla_frecuencias)
+
+(paste("Diagnostico mas frecuente (moda):", moda_diagnostico))
+```
+
+#### 4.0 VARIANZA
+
+#### La varianza muestral ($s^2 = \frac{\sum (x_{i} - \bar{x})^2}{n - 1}$) cuantifica la dispersión promedio de los datos respecto a su media aritmética en unidades al cuadrado. En RStudio, la función `var()` ejecuta de forma automatizada la suma de las diferencias al cuadrado dividida entre $n - 1$
+
+#### Se utilizó `var()` para medir la variabilidad del conjunto, obteniendo una dispersión de $398.21 \text{ mmHg}^2$ incrementada por el valor atípico de $180 \text{ mmHg}$.
+
+```{r}
+
+presion <- c(115, 120, 125, 130, 135, 140, 145, 180)
+
+varianza_presion <- var(presion)
+
+media_p <- mean(presion)
+
+desviaciones_cuadradas <- (presion- media_p)^2
+
+print(paste("Media del grupo ", round(media_p,2), "mmHg"))
+
+print(paste("varianza muestral:", round (varianza_presion,2)))
+
+print("desviaciones cuadraticas individuales:")
+
+print(round(desviaciones_cuadradas, 2))
+
+```
+
+#### 5.0 DESVIACIÓN ESTANDAR
+
+#### La desviación estándar ($s = \sqrt{s^2}$) mide la dispersión promedio de los datos respecto a la media en las unidades originales de la variable. En RStudio, la función `sd()` calcula esta medida directamente sobre un vector numérico.
+
+#### Se ejecutó `sd()` obteniendo $25.23\text{ mg/dL}$, reflejando la variación del grupo.
+
+#### Se aplicó un filtro condicional (`> media + sd`) para aislar automáticamente los valores atípicos que se alejan significativamente del promedio.
+
+```{r}
+
+glucosa <- c(90, 95, 100, 105, 110, 160)
+
+desviacion_glucosa <- sd(glucosa)
+
+media_g <- mean(glucosa)
+pacientes_altos<- glucosa[glucosa > (media_g + desviacion_glucosa)]
+
+print(paste("desviacion estandar:", round(desviacion_glucosa,2) , "mg/dL"))
+  
+  print(pacientes_altos)
+```

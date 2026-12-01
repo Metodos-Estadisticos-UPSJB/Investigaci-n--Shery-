@@ -1,0 +1,219 @@
+---
+tTítulo : PC4_conoc_actit_factor_cancer_cervical (grupo 6 )
+
+Integrantes :
+Aquino Fernández, Zaira Stephany
+Mosquera Julca, Laura Lucia
+Quispe Pariona, Shery Yuvaly
+López Guardián, Liang
+Gonzales Gómez Gianela Claribet
+
+Docente : Segundo Vicente Castro Lopez 
+
+---
+
+### Documentación de la aplicación del análisis de conglomerados
+
+ 1 Preparación, limpieza y estandarización de los datos
+
+```{r}
+library(tidyverse)
+library(cluster)
+```
+
+```{r}
+archivo_cc <- "conoc_actit_factor_cancer_cervical.csv"
+
+if (!file.exists(archivo_cc)) {
+  stop(paste0("No se encontró '", archivo_cc, "' en la carpeta de trabajo actual: ", getwd()))
+}
+
+cc_raw <- read.csv(archivo_cc)
+
+cc_num <- cc_raw %>%
+  select(paciente_num, edad, edad_relacion_sexual, parejas_sex, num_hijos) %>%
+  drop_na() %>%
+  column_to_rownames(var = "paciente_num")
+
+cc_escalado <- scale(cc_num)
+dim(cc_escalado)
+```
+
+### 2 Cálculo de distancias euclidianas y mapa de calor
+
+Calculamos la matriz de distancias euclidianas entre las observaciones estandarizadas mediante `dist()` y visualizamos la matriz de disimilaridad con un mapa de calor (*heatmap*).
+
+```{r}
+if (!exists("cc_escalado")) {
+  if (!exists("cc_num")) {
+    if (interactive()) {
+      ruta_cc <- file.choose()
+    } else {
+      csvs <- list.files(pattern = "\\.csv$", recursive = TRUE, ignore.case = TRUE)
+      if (length(csvs) == 0) {
+        stop("No se encontró ningún archivo .csv. Revisa tu carpeta con getwd() y list.files().")
+      }
+      ruta_cc <- csvs[1]
+    }
+    cc_raw <- read.csv(ruta_cc)
+    cc_num <- cc_raw %>%
+      select(where(is.numeric)) %>%
+      drop_na()
+  }
+  cc_escalado <- scale(cc_num)
+}
+
+dist_cc_data <- dist(cc_escalado, method = "euclidean")
+
+if (requireNamespace("factoextra", quietly = TRUE)) {
+  factoextra::fviz_dist(dist_cc_data)
+} else {
+  heatmap(as.matrix(dist_cc_data), symm = TRUE, main = "Mapa de calor de distancias euclidianas")
+}
+```
+
+### 3 Agrupamiento jerárquico (método de Ward) y dendrograma
+
+Aplicamos agrupamiento jerárquico aglomerativo con el método de varianza mínima de Ward (`"ward.D2"`) mediante `hclust()`, graficamos el dendrograma completo y evaluamos el corte en `k = 3` grupos para contrastar la estructura jerárquica.
+
+```{r}
+if (!exists("dist_cc_data")) {
+  stop("Primero ejecuta los bloques A.1 y A.2 para crear 'dist_cc_data'.")
+}
+
+dist_link_cc_data <- hclust(d = dist_cc_data, method = "ward.D2")
+
+if (requireNamespace("factoextra", quietly = TRUE)) {
+  factoextra::fviz_dend(dist_link_cc_data, cex = 0.7)
+  factoextra::fviz_dend(
+    dist_link_cc_data,
+    k = 3,
+    cex = 0.5,
+    k_colors = c("#2E9FDF", "#E7B800", "#FC4E07"),
+    color_labels_by_k = TRUE,
+    rect = TRUE
+  )
+} else {
+  plot(dist_link_cc_data, cex = 0.6, main = "Dendrograma Cáncer Cervical (Ward)")
+  plot(dist_link_cc_data, cex = 0.5, main = "Dendrograma cortado en k = 3")
+  rect.hclust(dist_link_cc_data, k = 3, border = c("#2E9FDF", "#E7B800", "#FC4E07"))
+}
+```
+
+### 4 Determinación de `k` con WSS y ejecución de K-means
+
+Evaluamos la suma de cuadrados dentro de los clústeres (WSS) probando distintos valores de `k` (`nstart = 25`), fijamos semilla (`set.seed(123)`) para garantizar reproducibilidad y ejecutamos `kmeans()` con `k = 3` y `nstart = 25` para estabilizar la solución frente a las asignaciones aleatorias iniciales.
+
+```{r}
+if (!exists("cc_escalado")) {
+  stop("Primero ejecuta el bloque A.1 para crear 'cc_escalado'.")
+}
+
+if (requireNamespace("factoextra", quietly = TRUE)) {
+  factoextra::fviz_nbclust(cc_escalado, kmeans, nstart = 25, method = "wss") +
+    geom_vline(xintercept = 3, linetype = 2)
+} else {
+  wss <- sapply(1:10, function(k) {
+    kmeans(cc_escalado, centers = k, nstart = 25)$tot.withinss
+  })
+  plot(1:10, wss, type = "b", xlab = "Número de clústeres (k)", ylab = "WSS", main = "Método del codo (WSS)")
+  abline(v = 3, lty = 2)
+}
+
+set.seed(123)
+km_cc_res <- kmeans(cc_escalado, centers = 3, nstart = 25)
+km_cc_res
+```
+
+### 5 Visualización de los clústeres mediante PCA
+
+Proyectamos las 218 observaciones en las dos primeras dimensiones de Componentes Principales (PCA) para representar gráficamente los tres clústeres obtenidos con *k-means*.
+
+```{r}
+if (!exists("km_cc_res") || !exists("cc_escalado")) {
+  stop("Primero ejecuta los bloques A.1 y A.4 para crear 'cc_escalado' y 'km_cc_res'.")
+}
+
+if (requireNamespace("factoextra", quietly = TRUE)) {
+  factoextra::fviz_cluster(
+    km_cc_res,
+    data = cc_escalado,
+    palette = c("#2E9FDF", "#E7B800", "#FC4E07"),
+    ellipse.type = "euclid",
+    repel = TRUE,
+    ggtheme = theme_minimal()
+  )
+} else {
+  pca_cc <- prcomp(cc_escalado)
+  df_pca_cc <- data.frame(
+    PC1 = pca_cc$x[, 1],
+    PC2 = pca_cc$x[, 2],
+    cluster = factor(km_cc_res$cluster)
+  )
+  ggplot(df_pca_cc, aes(x = PC1, y = PC2, color = cluster)) +
+    geom_point() +
+    theme_minimal() +
+    labs(title = "Clústeres K-means proyectados en PCA (Cáncer Cervical)")
+}
+```
+
+##  Documentación de la interpretación de los resultados
+
+### 1 Lectura geométrica del gráfico PCA y alcance de los conglomerados
+
+En la proyección PCA de las 4 variables numéricas estandarizadas, las dos primeras dimensiones acumulan el **71.49%** de la varianza (**39.22%** en PC1 y **32.27%** en PC2). Aunque el gráfico muestra la separación de los grupos en el plano bidimensional, el gráfico y el dendrograma por sí solos no describen el perfil sustantivo de cada clúster; por ello es necesario revisar los promedios en escala original y cruzarlos con variables categóricas del dataset como `conocimiento`, `actitud` y `practica`.
+
+### 2 Perfil numérico y categórico por clúster (`k = 3`)
+
+Calculamos los promedios de las variables numéricas en su escala original por clúster de *k-means* y revisamos su distribución frente a `conocimiento`, `actitud` y `practica`, además de comparar con el agrupamiento jerárquico:
+
+```{r}
+if (!exists("km_cc_res") || !exists("cc_num") || !exists("cc_raw")) {
+  stop("Primero ejecuta los bloques A.1 y A.4 para obtener 'cc_raw', 'cc_num' y 'km_cc_res'.")
+}
+
+if (!exists("dist_link_cc_data")) {
+  if (!exists("dist_cc_data")) {
+    dist_cc_data <- dist(cc_escalado, method = "euclidean")
+  }
+  dist_link_cc_data <- hclust(d = dist_cc_data, method = "ward.D2")
+}
+
+cc_perfil <- cc_num %>%
+  rownames_to_column(var = "paciente_num") %>%
+  mutate(
+    paciente_num = as.integer(paciente_num),
+    cluster_km = factor(km_cc_res$cluster),
+    cluster_hc = factor(cutree(dist_link_cc_data, k = 3))
+  ) %>%
+  left_join(
+    cc_raw %>% select(paciente_num, conocimiento, actitud, practica),
+    by = "paciente_num"
+  )
+
+cc_perfil %>%
+  group_by(cluster_km) %>%
+  summarise(
+    n = n(),
+    edad_prom = round(mean(edad), 2),
+    edad_rel_sex_prom = round(mean(edad_relacion_sexual), 2),
+    parejas_sex_prom = round(mean(parejas_sex), 2),
+    num_hijos_prom = round(mean(num_hijos), 2),
+    .groups = "drop"
+  )
+
+table(Cluster_Kmeans = cc_perfil$cluster_km, Conocimiento = cc_perfil$conocimiento)
+table(Cluster_Kmeans = cc_perfil$cluster_km, Actitud = cc_perfil$actitud)
+table(Cluster_Kmeans = cc_perfil$cluster_km, Practica = cc_perfil$practica)
+table(Jerarquico = cc_perfil$cluster_hc, Kmeans = cc_perfil$cluster_km)
+```
+
+### 3 Síntesis interpretativa de los tres grupos (`k = 3` en K-means)
+
+- **Clúster 2 (`n = 163`):** Es el grupo más numeroso y concentra a las participantes de mayor edad promedio (**50.76** años) y mayor número promedio de hijos (**2.50**), con edad promedio de inicio de relaciones sexuales de **19.36** años y **2.31** parejas sexuales en promedio.
+
+- **Clúster 1 (`n = 49`):** Reúne participantes más jóvenes, con una edad promedio de **28.98** años y menor cantidad promedio de hijos (**0.65**), manteniendo una edad promedio de inicio sexual de **19.41** años y **2.22** parejas sexuales en promedio.
+
+- **Clúster 3 (`n = 6`):** Es un grupo pequeño pero distintivo en el espacio multidimensional por presentar el mayor promedio de parejas sexuales (**10.33**), menor edad promedio de inicio sexual (**17.83** años), edad promedio de **34.17** años y **1.67** hijos en promedio.
+
+En conjunto, el análisis de conglomerados permite identificar subgrupos diferenciados por ciclo etario, paridad y antecedentes de parejas sexuales en el dataset, complementando su lectura con las variables de conocimiento, actitud y práctica sin sustituir el análisis clínico o epidemiológico formal.

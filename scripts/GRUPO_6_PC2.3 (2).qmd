@@ -1,0 +1,266 @@
+---
+title: "grupo 6 pc-2-3"
+author:
+  - "Aquino Fernández, Zaira Stephany"
+  - "Mosquera Julca, Laura Lucia"
+  - "Quispe Pariona, Shery Yuvaly"
+  - "López Guardián, Liang"
+  - "Gonzales Gómez, Gianela Claribeth"
+format:
+  html:
+    toc: true
+    number-sections: true
+---
+
+# Introducción
+
+El presente trabajo aplica pruebas de bondad de ajuste y un método de regresión a la base de datos `conoc_actit_factor_cancer_cervical`, que contiene información sociodemográfica y variables relacionadas con el conocimiento, la actitud y las prácticas frente al cáncer cervical. El análisis se realiza sobre los registros disponibles en el archivo proporcionado.
+
+# Importación de la base de datos
+
+Coloca el archivo `conoc_actit_factor_cancer_cervical.csv` en la misma carpeta que este documento QMD o dentro de una carpeta llamada `data/`. El código busca el archivo en ambas ubicaciones y muestra sus dimensiones y estructura.
+
+```{r}
+archivo <- "conoc_actit_factor_cancer_cervical.csv"
+
+# Buscar primero junto al QMD y luego dentro de la carpeta data/
+if (!file.exists(archivo)) archivo <- file.path("data", "conoc_actit_factor_cancer_cervical.csv")
+
+# Último recurso: buscar un CSV con el nombre esperado en el directorio de trabajo
+if (!file.exists(archivo)) {
+  candidatos <- list.files(pattern = "^conoc_actit_factor_cancer_cervical.*\\.csv$", ignore.case = TRUE)
+  if (length(candidatos) == 0) {
+    stop("No se encontró el CSV. Colócalo junto al QMD o dentro de la carpeta data/.")
+  }
+  archivo <- candidatos[1]
+}
+
+datos <- read.csv(archivo, stringsAsFactors = FALSE, na.strings = c("", "NA"))
+cat("Archivo importado:", archivo, "\n")
+cat("Número de observaciones:", nrow(datos), "\n")
+cat("Número de variables:", ncol(datos), "\n")
+str(datos)
+```
+
+# Limpieza y preparación de los datos
+
+Se estandarizan los espacios en las variables de texto, se revisan los datos faltantes y se eliminan filas duplicadas exactas. Se comprueban también los nombres de las variables necesarias para los análisis.
+
+```{r}
+names(datos) <- trimws(tolower(names(datos)))
+
+datos[] <- lapply(datos, function(x) {
+  if (is.character(x)) trimws(x) else x
+})
+
+cat("Valores faltantes por variable:\n")
+print(colSums(is.na(datos)))
+
+duplicados <- sum(duplicated(datos))
+cat("Registros duplicados exactos:", duplicados, "\n")
+if (duplicados > 0) {
+  datos <- datos[!duplicated(datos), , drop = FALSE]
+}
+
+variables_requeridas <- c("edad", "n_educacion", "conocimiento", "actitud", "practica")
+faltantes <- setdiff(variables_requeridas, names(datos))
+if (length(faltantes) > 0) {
+  stop(paste("Faltan estas variables requeridas:", paste(faltantes, collapse = ", ")))
+}
+
+datos$edad <- suppressWarnings(as.numeric(datos$edad))
+datos$conocimiento <- factor(tolower(datos$conocimiento),
+                             levels = c("no conoce", "bajo", "medio", "alto"),
+                             ordered = TRUE)
+datos$actitud <- factor(tolower(datos$actitud),
+                        levels = c("negativa", "positiva"))
+datos$practica <- tolower(datos$practica)
+datos$practica_bin <- ifelse(datos$practica == "correcta", 1,
+                             ifelse(datos$practica == "incorrecta", 0, NA))
+datos$n_educacion <- factor(tolower(datos$n_educacion),
+                            levels = c("primaria", "secundaria", "superior"))
+```
+
+# Resumen descriptivo
+
+## Variables numéricas
+
+Se resumen la edad, la edad de inicio de relaciones sexuales, el número de parejas sexuales y el número de hijos cuando estas variables están presentes.
+
+```{r}
+numericas <- intersect(c("edad", "edad_relacion_sexual", "parejas_sex", "num_hijos"), names(datos))
+resumen_num <- do.call(rbind, lapply(numericas, function(v) {
+  x <- suppressWarnings(as.numeric(datos[[v]]))
+  data.frame(
+    Variable = v,
+    N_valido = sum(!is.na(x)),
+    Media = if (all(is.na(x))) NA else mean(x, na.rm = TRUE),
+    Desviacion_estandar = if (sum(!is.na(x)) < 2) NA else sd(x, na.rm = TRUE),
+    Mediana = if (all(is.na(x))) NA else median(x, na.rm = TRUE),
+    Minimo = if (all(is.na(x))) NA else min(x, na.rm = TRUE),
+    Maximo = if (all(is.na(x))) NA else max(x, na.rm = TRUE),
+    RIC = if (all(is.na(x))) NA else IQR(x, na.rm = TRUE)
+  )
+}))
+knitr::kable(resumen_num, digits = 2, caption = "Resumen de variables numéricas")
+```
+
+## Variables categóricas principales
+
+```{r}
+tabla_frecuencias <- function(x, nombre) {
+  tab <- table(x, useNA = "ifany")
+  data.frame(
+    Variable = nombre,
+    Categoria = names(tab),
+    Frecuencia = as.integer(tab),
+    Porcentaje = round(100 * as.integer(tab) / sum(tab), 2)
+  )
+}
+
+frecuencias <- rbind(
+  tabla_frecuencias(datos$conocimiento, "Conocimiento"),
+  tabla_frecuencias(datos$actitud, "Actitud"),
+  tabla_frecuencias(datos$practica, "Práctica")
+)
+knitr::kable(frecuencias, caption = "Frecuencias y porcentajes de conocimiento, actitud y práctica")
+```
+
+# Pruebas de bondad de ajuste
+
+La prueba chi-cuadrado de bondad de ajuste compara las frecuencias observadas con una distribución teórica. Como la consigna no especifica proporciones teóricas, se contrasta la hipótesis de proporciones iguales entre las categorías observadas. Esta referencia se utiliza únicamente para el ejercicio estadístico y no representa una proporción clínica esperada.
+
+## Bondad de ajuste de la variable conocimiento
+
+Hipótesis:
+
+- H₀: las cuatro categorías de conocimiento tienen la misma proporción.
+- H₁: al menos una categoría presenta una proporción diferente.
+
+```{r}
+conocimiento_validos <- droplevels(datos$conocimiento[!is.na(datos$conocimiento)])
+conteo_conocimiento <- table(conocimiento_validos)
+print(conteo_conocimiento)
+
+if (length(conteo_conocimiento) >= 2 && all(conteo_conocimiento > 0)) {
+  prueba_conocimiento <- chisq.test(conteo_conocimiento, p = rep(1 / length(conteo_conocimiento), length(conteo_conocimiento)))
+  print(prueba_conocimiento)
+  if (prueba_conocimiento$p.value < 0.05) {
+    cat("Interpretación: p < 0.05; se rechaza H0. La distribución observada de conocimiento difiere de una distribución uniforme.\n")
+  } else {
+    cat("Interpretación: p >= 0.05; no se rechaza H0. No se encontró evidencia suficiente de diferencias frente a una distribución uniforme.\n")
+  }
+} else {
+  cat("No hay suficientes categorías válidas para aplicar la prueba.\n")
+}
+```
+
+## Bondad de ajuste de la variable práctica
+
+Hipótesis:
+
+- H₀: las prácticas correctas e incorrectas aparecen en la misma proporción.
+- H₁: las proporciones de prácticas correctas e incorrectas son diferentes.
+
+```{r}
+practica_valida <- datos$practica[!is.na(datos$practica) & datos$practica %in% c("correcta", "incorrecta")]
+conteo_practica <- table(factor(practica_valida, levels = c("correcta", "incorrecta")))
+print(conteo_practica)
+
+if (length(conteo_practica) == 2 && all(conteo_practica > 0)) {
+  prueba_practica <- chisq.test(conteo_practica, p = c(0.5, 0.5))
+  print(prueba_practica)
+  if (prueba_practica$p.value < 0.05) {
+    cat("Interpretación: p < 0.05; se rechaza H0. La proporción de prácticas correctas e incorrectas no es igual.\n")
+  } else {
+    cat("Interpretación: p >= 0.05; no se rechaza H0. No se detectó una diferencia estadísticamente significativa frente a proporciones iguales.\n")
+  }
+} else {
+  cat("No hay dos categorías válidas con frecuencias positivas para aplicar la prueba.\n")
+}
+```
+
+# Método de regresión: regresión logística binaria
+
+Se utiliza una regresión logística binaria porque la variable respuesta tiene dos categorías: práctica correcta (1) y práctica incorrecta (0). Se estudia su asociación con la actitud, la edad y el nivel educativo.
+
+**Decisión metodológica:** el conocimiento no se incluye en el modelo principal porque la categoría «no conoce» presenta separación completa (en esa categoría no hay prácticas correctas). Esto puede producir coeficientes e intervalos de confianza inestables o infinitos en la regresión logística convencional. Se informa esta limitación en lugar de interpretar estimaciones no confiables. La categoría de educación primaria tiene pocos casos, por lo que se agrupa con secundaria como «secundaria o menos».
+
+```{r}
+datos_modelo <- datos[complete.cases(datos[, c("practica_bin", "actitud", "edad", "n_educacion")]),
+                       c("practica_bin", "actitud", "edad", "n_educacion"), drop = FALSE]
+
+# Agrupar primaria y secundaria por el bajo número de observaciones en primaria
+datos_modelo$educacion_agrupada <- ifelse(datos_modelo$n_educacion %in% c("primaria", "secundaria"),
+                                          "secundaria o menos", "superior")
+datos_modelo$educacion_agrupada <- factor(datos_modelo$educacion_agrupada,
+                                          levels = c("secundaria o menos", "superior"))
+datos_modelo$actitud <- droplevels(datos_modelo$actitud)
+
+cat("Observaciones incluidas en el modelo:", nrow(datos_modelo), "\n")
+cat("Prácticas correctas e incorrectas en el modelo:\n")
+print(table(datos_modelo$practica_bin))
+
+modelo_logistico <- glm(
+  practica_bin ~ actitud + edad + educacion_agrupada,
+  data = datos_modelo,
+  family = binomial(link = "logit")
+)
+print(summary(modelo_logistico))
+```
+
+## Odds ratios e intervalos de confianza del 95 %
+
+El odds ratio (OR) se obtiene exponenciando el coeficiente de regresión. Un OR mayor que 1 indica mayores odds de práctica correcta respecto a la categoría de referencia o por cada unidad adicional de edad; un OR menor que 1 indica menores odds. La interpretación debe considerar el intervalo de confianza y el valor p.
+
+```{r}
+coeficientes <- summary(modelo_logistico)$coefficients
+ic <- suppressMessages(confint.default(modelo_logistico))
+tabla_or <- data.frame(
+  Variable = names(coef(modelo_logistico)),
+  Odds_Ratio = exp(coef(modelo_logistico)),
+  IC95_inferior = exp(ic[, 1]),
+  IC95_superior = exp(ic[, 2]),
+  p_valor = coeficientes[, 4],
+  row.names = NULL
+)
+knitr::kable(tabla_or, digits = 3,
+             caption = "Regresión logística: odds ratios e intervalos de confianza del 95 %")
+```
+
+## Evaluación global del modelo
+
+Se compara el modelo con predictores frente a un modelo nulo (solo intercepto) mediante la prueba de razón de verosimilitudes.
+
+```{r}
+modelo_nulo <- glm(practica_bin ~ 1, data = datos_modelo, family = binomial(link = "logit"))
+comparacion <- anova(modelo_nulo, modelo_logistico, test = "Chisq")
+print(comparacion)
+p_global <- comparacion$`Pr(>Chi)`[2]
+if (!is.na(p_global) && p_global < 0.05) {
+  cat("Interpretación: el modelo con predictores mejora significativamente respecto al modelo nulo (p < 0.05).\n")
+} else {
+  cat("Interpretación: no se encontró evidencia estadística suficiente de que el modelo con predictores mejore respecto al modelo nulo (p >= 0.05).\n")
+}
+```
+
+# Interpretación de los análisis
+
+Las pruebas de bondad de ajuste se han planteado comparando las frecuencias observadas con proporciones iguales. Esta hipótesis uniforme se utiliza como referencia estadística para el ejercicio y **no** representa una proporción clínica esperada.
+
+```{r}
+cat("Bondad de ajuste: conocimiento\n")
+print(prueba_conocimiento)
+cat("Bondad de ajuste: práctica\n")
+print(prueba_practica)
+cat("Prueba global de regresión logística (razón de verosimilitudes):\n")
+print(comparacion)
+```
+
+# Conclusiones
+
+1. La prueba chi-cuadrado de bondad de ajuste para conocimiento encontró diferencias estadísticamente significativas respecto a una distribución uniforme (χ² = 63,65, gl = 3, p < 0,001). La categoría más frecuente fue conocimiento alto (85 pacientes; 39,0 %), mientras que 6 pacientes (2,8 %) se ubicaron en «no conoce».
+2. La prueba de bondad de ajuste para práctica también mostró diferencias significativas frente a proporciones iguales (χ² = 18,79, gl = 1, p < 0,001). En la muestra, 77 pacientes (35,3 %) presentaron prácticas correctas y 141 (64,7 %) prácticas incorrectas.
+3. En la regresión logística binaria, la actitud positiva no mostró asociación estadísticamente significativa con la práctica correcta (OR = 1,28; p = 0,434). Tampoco se encontró asociación significativa con la edad (OR = 1,02 por año; p = 0,174) ni con educación superior frente a secundaria o menos (OR = 1,38; p = 0,365). En los tres casos, los valores p > 0,05 y los intervalos de confianza del 95 % incluyen el valor 1.
+4. La prueba de razón de verosimilitudes indicó que el modelo con actitud, edad y educación no mejoró significativamente respecto al modelo nulo (χ² = 3,87, gl = 3, p = 0,276). Por tanto, con esta muestra no se obtuvo evidencia suficiente de que estos predictores, considerados conjuntamente, expliquen la práctica correcta.
+5. El conocimiento se excluyó del modelo logístico principal porque la categoría «no conoce» presenta separación completa, lo que puede producir estimaciones inestables en la regresión logística convencional. Esta limitación debe tenerse en cuenta al interpretar los resultados. Los hallazgos describen asociaciones de la muestra y no permiten establecer causalidad. Además, las pruebas de bondad de ajuste utilizaron proporciones iguales como referencia estadística, no como proporciones clínicas esperadas.

@@ -1,0 +1,113 @@
+---
+Título: "pc4_2_conoc_actit_factor_cancer_cervical"
+
+Integrantes : 
+Aquino Fernández, Zaira Stephany
+Mosquera Julca, Laura Lucia
+Quispe Pariona, Shery Yuvaly
+López Guardián, Liang
+Gonzales Gómez Gianela Claribeth
+
+Docente : Segundo Vicente Castro Lopez
+---
+
+```{r}
+library(tidyverse)
+library(rio)
+library(here)
+library(mice)
+library(ggmice)
+library(gtsummary)
+```
+
+### 2. Ejecución rápida de `mice()` (`m = 5`, `maxit = 5`, `seed = 3`)
+
+Aplicamos imputación múltiple con `m = 5` imputaciones y `maxit = 5` iteraciones (`seed = 3` para reproducibilidad). Asignamos `""` a las variables sin valores perdidos, `"pmm"` a las variables numéricas con `NA`, `"logreg"` a las variables categóricas binarias con `NA` y `"polyreg"` a las categóricas con 3 o más niveles con `NA`.
+
+```{r}
+metodo_mice <- make.method(input_data)
+metodo_mice[c("practica", "actitud", "num_hijos")] <- ""
+metodo_mice[c("edad", "edad_relacion_sexual", "parejas_sex")] <- "pmm"
+metodo_mice[c("procedencia", "antec_fam", "antec_ets")] <- "logreg"
+
+data_imputada <- mice(
+  input_data,
+  m = 5,
+  method = metodo_mice,
+  maxit = 5,
+  seed = 3,
+  print = FALSE
+)
+
+data_imputada
+```
+
+## Documentación de la exploración de los datos imputados usando MICE
+
+### 3. Exploración gráfica de plausibilidad (`edad` y `edad_relacion_sexual`)
+
+Comprobamos que los valores imputados (`1` a `5`) sean plausibles respecto a los observados (`0`) en `edad` y `edad_relacion_sexual`.
+
+```{r}
+ggmice(data_imputada, aes(x = .imp, y = edad)) +
+  geom_jitter(height = 0, width = 0.2) +
+  geom_boxplot(width = 0.5, size = 0.8, alpha = 0.55, outlier.shape = NA) +
+  labs(x = "Imputation number")
+```
+
+```{r}
+ggmice(data_imputada, aes(x = .imp, y = edad_relacion_sexual)) +
+  geom_jitter(height = 0, width = 0.2) +
+  geom_boxplot(width = 0.5, size = 0.8, alpha = 0.55, outlier.shape = NA) +
+  labs(x = "Imputation number")
+```
+
+### 4. Exploración de variables categóricas en formato largo (`"long"`)
+
+Pasamos `data_imputada` a formato largo con `complete(..., "long", include = TRUE)`, creamos la variable `imputed` (`Observado` vs. `Imputado`) y revisamos la tabla de proporciones por columna (`margin = 2`) en una variable categórica con valores perdidos
+
+```{r}
+data_imputada_l <- complete(data_imputada, "long", include = TRUE) |>
+  mutate(
+    imputed = .imp > 0,
+    imputed = factor(imputed, levels = c(FALSE, TRUE), labels = c("Observado", "Imputado"))
+  )
+
+prop.table(table(data_imputada_l$procedencia, data_imputada_l$imputed), margin = 2)
+prop.table(table(data_imputada_l$antec_fam, data_imputada_l$imputed), margin = 2)
+```
+
+### 5. Regresión logística multivariada combinada con `gtsummary`
+
+Definimos `practica_correcta` (`1` si `practica == "correcta"`, `0` si es `"incorrecta"`), convertimos a `mids` y ajustamos el modelo logístico multivariado combinando las 5 imputaciones.
+
+```{r}
+data_imputada_modelo <- complete(data_imputada, "long", include = TRUE) |>
+  mutate(
+    practica_correcta = factor(ifelse(practica == "correcta", 1, 0), levels = c(0, 1))
+  ) |>
+  as.mids()
+
+tabla_multi <- data_imputada_modelo |>
+  with(glm(
+    practica_correcta ~ actitud + edad + procedencia + antec_fam + antec_ets + edad_relacion_sexual + parejas_sex + num_hijos,
+    family = binomial(link = "logit")
+  )) |>
+  tbl_regression(
+    exponentiate = TRUE,
+    label = list(
+      actitud ~ "Actitud",
+      edad ~ "Edad (años)",
+      procedencia ~ "Procedencia",
+      antec_fam ~ "Antecedente familiar",
+      antec_ets ~ "Antecedente de ETS",
+      edad_relacion_sexual ~ "Edad de inicio sexual",
+      parejas_sex ~ "Número de parejas sexuales",
+      num_hijos ~ "Número de hijos"
+    )
+  ) |>
+  bold_p(t = 0.05) |>
+  modify_header(estimate = "**OR ajustado**", p.value = "**p_valor**")
+
+tabla_multi
+```
