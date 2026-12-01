@@ -1,9 +1,11 @@
 # Resultados estadísticos
-Esta carpeta almacena los resultados obtenidos durante el análisis de datos.
-# Contenido
-- Tablas de frecuencias.
-- Medidas de tendencia central.
-- Medidas de dispersión.
-- Pruebas de hipótesis.
-- Análisis de correlación.
-- Interpretación de resultados.
+
+Esta carpeta contiene los resultados del análisis de cirrosis en el archivo `Resultados_Cirrosis.xlsx`.
+
+## Hojas del archivo
+- Resumen de la muestra y datos faltantes.
+- Descriptivos y frecuencias.
+- Etapa y estado (chi-cuadrado).
+- Tratamiento y supervivencia.
+- Modelo de Cox.
+- Diccionario de variables.
