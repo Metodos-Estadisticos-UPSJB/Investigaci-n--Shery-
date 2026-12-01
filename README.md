@@ -3,7 +3,9 @@
 Repositorio destinado a la documentación del proceso de análisis de datos mediante métodos estadísticos, utilizando documentos reproducibles en Quarto y R.
 
 **Curso:** Sistematización de Métodos Estadísticos
+
 **Docente:** Dr. Segundo Vicente Castro López
+
 **Grupo:** 6
 
 ## Autoría
