@@ -1,10 +1,7 @@
 # Documentación del proyecto
-Esta carpeta contiene la documentación metodológica y técnica del proyecto.
-# Contenido
-- Planteamiento del problema.
-- Objetivos de investigación.
-- Metodología estadística.
-- Diccionario de variables.
-- Informes de análisis.
-- Conclusiones.
-- Referencias bibliográficas.
+
+Esta carpeta contiene el informe de análisis de cirrosis.
+
+## Contenido
+- `Informe_Cirrosis.docx`: informe en Word.
+- `Informe_Cirrosis.pdf`: el mismo informe en PDF.
