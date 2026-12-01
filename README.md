@@ -6,15 +6,13 @@ Repositorio destinado a la documentación del proceso de análisis de datos medi
 **Docente:** Dr. Segundo Vicente Castro López
 **Grupo:** 6
 
-## Integrantes y aportes
+## Autoría
 
-| Integrante | Aporte | Archivos |
-|---|---|---|
-| Aquino Fernández, Zaira Stephany | [qué hizo] | [archivos] |
-| Mosquera Julca, Laura Lucia | [qué hizo] | [archivos] |
-| Quispe Pariona, Shery Yuvaly | [qué hizo] | [archivos] |
-| López Guardián, Liang | [qué hizo] | [archivos] |
-| Gonzales Gómez, Gianela Claribeth | [qué hizo] | [archivos] |
+**Autora del repositorio:** Quispe Pariona, Shery Yuvaly
+
+**Aporte:** elaboración del repositorio: organización de las carpetas, subida de las bases de datos, scripts, informe, gráficos y resultados, y redacción de los README.
+
+Los scripts de las prácticas calificadas se desarrollaron en el Grupo 6, junto con Aquino Fernández, Zaira Stephany; Mosquera Julca, Laura Lucia; López Guardián, Liang; y Gonzales Gómez, Gianela Claribeth.
 
 ## Estructura del repositorio
 
